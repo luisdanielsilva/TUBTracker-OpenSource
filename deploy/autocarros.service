@@ -1,0 +1,25 @@
+[Unit]
+Description=Braga live buses (autocarros-braga)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Adjust User and the three paths if the project lives somewhere else.
+User=deploy
+WorkingDirectory=/var/www/tub
+ReadWritePaths=/var/www/tub/dados
+ExecStart=/usr/bin/python3 servidor.py
+Environment=HOST=127.0.0.1
+Environment=PORT=8090
+Environment=PYTHONDONTWRITEBYTECODE=1
+# Contact sent with every request to TUB, so they know who is using the data:
+#Environment=CONTACTO=you@example.com
+Restart=always
+RestartSec=5
+MemoryMax=500M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

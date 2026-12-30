@@ -1,0 +1,5 @@
+
+# Add this block to the existing Caddyfile. Caddy gets the HTTPS certificate by itself.
+tub.singleuseapps.com {
+	reverse_proxy 127.0.0.1:8090
+}
