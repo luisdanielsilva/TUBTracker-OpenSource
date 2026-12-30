@@ -56,9 +56,9 @@ def previsao(viagem, paragens=(), data='20261230', estado=0, atraso=None):
     return campo(1, viagem) + campo(3, b)
 
 
-def veiculo(nome, viagem, lat, lon, hora, seq=2):
+def veiculo(nome, viagem, lat, lon, hora, seq=2, situacao=2):
     v = campo(1, campo(1, viagem) + campo(3, '20261230')) + campo(2, campo(1, float(lat)) + campo(2, float(lon)))
-    return campo(1, nome) + campo(4, v + campo(3, seq) + campo(5, int(hora)) + campo(8, campo(1, nome) + campo(2, nome)))
+    return campo(1, nome) + campo(4, v + campo(3, seq) + campo(4, situacao) + campo(5, int(hora)) + campo(8, campo(1, nome) + campo(2, nome)))
 
 
 # ---------------------------------------------------------- um horário pequeno
@@ -309,6 +309,77 @@ class Movimento(unittest.TestCase):
         self.leitura(500, as_(12, 1, 30))
         v = self.m.calcular(self.h, self.rotas, 2, self.vivo, as_(12, 1, 30))[0]['vel']
         self.assertAlmostEqual(v, .6 * 500 / 120, 1)
+
+
+class Quilometros(unittest.TestCase):
+    def setUp(self):
+        self.pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(self.pasta.cleanup)
+        self.h = s.Horario(fazer_zip())
+        self.rotas = s.Rotas(self.h, s.Estradas('/nao/existe.json'))
+        self.abrir()
+
+    def abrir(self):
+        self.r = s.Registo(os.path.join(self.pasta.name, 'registo.db'))
+        self.addCleanup(self.r.bd.close)
+
+    def ler(self, viagem, metros, hora, desvio=0, seq=1, situacao=2):
+        v = s.ler_feed(feed(hora, veiculo('77', viagem, LAT + desvio / s.MY, LON + metros / s.MX, hora, seq, situacao)))[2]
+        self.r.receber(self.h, self.rotas, v, hora)
+        return self.r.dias['2026-12-30']['77', viagem]
+
+    def ver(self, sql):
+        return [tuple(x) for x in self.r.bd.execute(sql)]
+
+    def test_viagem_e_resumo(self):
+        for k, m in enumerate((0, 300, 300, 290, 700, 1100, 1500)):      # parado e a tremer pelo meio
+            r = self.ler('t1', m, as_(12, 0, 40 * k))
+            self.ler('t1', m, as_(12, 0, 40 * k))        # repetida
+        self.assertAlmostEqual(r['m_rota'], 1500, delta=3)
+        self.assertEqual((r['m_estimados'], r['leituras'], r['s_andar']), (0, 7, 160))
+        p = self.ver('SELECT paragem, hora FROM passagens ORDER BY ordem')
+        self.assertEqual([x[0] for x in p], list('ABCD'))
+        self.assertAlmostEqual(p[1][1], as_(12, 0, 140), delta=2)
+        self.assertEqual(self.ver('SELECT count(*) FROM leituras'), [(7,)])
+        r = self.ler('t2', 0, as_(12, 14))               # o mesmo autocarro noutra viagem, 10 min depois
+        self.assertAlmostEqual(r['m_antes'], 1500, delta=3)
+        self.assertEqual(r['s_antes'], 600)
+        saida = io.StringIO()
+        with mock.patch.object(s, 'DADOS', self.pasta.name), mock.patch('sys.stdout', saida):
+            for nome in s.RELATORIOS:
+                self.assertEqual(s.relatorio(nome, ['2026-12-30', '--csv']), 0)
+        self.assertIn('\n77;1,5;0,0;2;', saida.getvalue().replace('\r', ''))
+
+    def test_tempo_parado(self):
+        self.ler('t1', 0, as_(12))
+        self.ler('t1', 495, as_(12, 1), seq=2, situacao=1)       # ainda não passou o ponto exato da paragem
+        self.ler('t1', 498, as_(12, 2), seq=2, situacao=1)
+        self.ler('t1', 900, as_(12, 3), seq=3)
+        self.assertEqual(self.ver("SELECT hora, s_parado FROM passagens WHERE paragem = 'B'"), [(as_(12, 1), 120)])
+        self.ler('t1', 1200, as_(12, 4), seq=2, situacao=1)      # diz-se parado, mas está a 700 m da paragem
+        self.assertEqual(self.ver('SELECT sum(s_parado) FROM passagens'), [(120,)])
+
+    def test_fora_da_rota_e_falha_de_sinal_sao_estimados(self):
+        self.ler('t1', 0, as_(12))
+        self.ler('t1', 200, as_(12, 0, 40), desvio=200)
+        self.ler('t1', 400, as_(12, 1, 20))
+        r = self.ler('t1', 900, as_(12, 6))
+        self.assertEqual(r['m_rota'], 0)
+        self.assertAlmostEqual(r['m_estimados'], 2 * 282.8 + 500, delta=5)
+        self.ler('t1', 900, as_(12, 6, 40), desvio=9000)         # salto impossível não conta
+        self.assertAlmostEqual(r['m_estimados'], 2 * 282.8 + 500, delta=5)
+
+    def test_continua_depois_de_reiniciar(self):
+        self.ler('t1', 0, as_(12))
+        self.ler('t1', 400, as_(12, 0, 40))
+        self.abrir()
+        self.assertAlmostEqual(self.ler('t1', 800, as_(12, 1, 20))['m_rota'], 800, delta=3)
+        self.assertEqual(self.ver('SELECT count(*), round(sum(m_rota), -1), max(leituras) FROM viagens'), [(1, 800, 3)])
+
+    def test_ha_servico(self):
+        self.assertTrue(s.ha_servico(self.h, as_(12, 1)))
+        self.assertTrue(s.ha_servico(self.h, as_(25, 1)))
+        self.assertFalse(s.ha_servico(self.h, as_(4)))
 
 
 class AoVivo(unittest.TestCase):

@@ -12,6 +12,8 @@ ExecStart=/usr/bin/python3 servidor.py
 Environment=HOST=127.0.0.1
 Environment=PORT=8090
 Environment=PYTHONDONTWRITEBYTECODE=1
+# Daily km per bus (dados/registo.db). Asks TUB for positions all day, once a minute when there are no visitors:
+Environment=REGISTO=1
 # Contact sent with every request to TUB, so they know who is using the data:
 #Environment=CONTACTO=you@example.com
 Restart=always
