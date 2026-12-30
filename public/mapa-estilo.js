@@ -65,6 +65,7 @@ function camadasNossas(escuro) {
     paint:{'text-color':c.lugar, 'text-halo-color':c.halo, 'text-halo-width':1.8}});
   return [
     {antes:'nomes-ruas', id:'malha', type:'line', source:'malha', layout:redondo, paint:{'line-color':c.malha, 'line-width':z(11, 1, 14, 2, 17, 5), 'line-opacity':.55}},
+    {id:'rota-brilho', type:'line', source:'rota', layout:redondo, paint:{'line-color':c.percurso, 'line-width':z(11, 13, 14, 22, 17, 40, 20, 100), 'line-opacity':.3, 'line-blur':z(11, 4, 14, 7, 17, 12, 20, 30)}},
     {id:'rota-leito', type:'line', source:'rota', layout:redondo, paint:{'line-color':c.leito, 'line-width':z(11, 5, 14, 9, 17, 17, 20, 50)}},
     {id:'rota', type:'line', source:'rota', layout:redondo, paint:{'line-color':c.percurso, 'line-width':z(11, 3, 14, 5, 17, 10, 20, 30)}},
     {id:'paragens', type:'circle', source:'paragens', minzoom:15, paint:{'circle-radius':z(15, 3, 18, 7), 'circle-color':c.paragem, 'circle-stroke-color':c.aro, 'circle-stroke-width':z(15, 1.5, 18, 2.5)}},

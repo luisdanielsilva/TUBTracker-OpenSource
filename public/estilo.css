@@ -22,7 +22,7 @@ body { font:400 16px/1.4 Barlow, system-ui, sans-serif; color:var(--texto); -web
 button, input { font:inherit; color:inherit; }
 button { cursor:pointer; background:none; border:0; padding:0; }
 :focus-visible { outline:3px solid var(--azul); outline-offset:2px; }
-#mapa { position:fixed; inset:0; }
+#mapa { position:fixed; inset:0; background:#eceff3; }
 #sem-mapa { position:fixed; inset:0 0 0 394px; margin:auto; height:fit-content; padding:24px; max-width:420px; text-align:center; color:var(--suave); }
 
 /* painel */

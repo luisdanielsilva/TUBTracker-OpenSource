@@ -4,7 +4,8 @@
 const $ = s => document.querySelector(s);
 const MX = 83300, MY = 111200;                       // metros por grau, iguais aos do servidor
 const CENTRO = [-8.4245, 41.5507], INCLINACAO = 58, RUMO = -18;
-const escuro = matchMedia('(prefers-color-scheme:dark)'), calmo = matchMedia('(prefers-reduced-motion:reduce)'), pequeno = matchMedia('(max-width:760px)');
+const MAPA_ESCURO = false;                           // o mapa é sempre claro; só os painéis seguem o tema do sistema
+const calmo = matchMedia('(prefers-reduced-motion:reduce)'), pequeno = matchMedia('(max-width:760px)');
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const limpar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const limitar = (x, a, b) => Math.min(Math.max(x, a), b);
@@ -285,9 +286,9 @@ function margens() {
 }
 function camadas() {
   for (const [id, data] of Object.entries(fontes)) if (!mapa.getSource(id)) mapa.addSource(id, {type:'geojson', data});
-  for (const {antes, ...c} of camadasNossas(escuro.matches)) if (!mapa.getLayer(c.id)) mapa.addLayer(c, antes);
+  for (const {antes, ...c} of camadasNossas(MAPA_ESCURO)) if (!mapa.getLayer(c.id)) mapa.addLayer(c, antes);
   if (!mapa.getLayer('autocarros')) {
-    try { mapa.addLayer(camadaAutocarros(() => cena, escuro.matches), 'nomes-paragens'); } catch (e) { console.error(e); }
+    try { mapa.addLayer(camadaAutocarros(() => cena, MAPA_ESCURO), 'nomes-paragens'); } catch (e) { console.error(e); }
   }
   pronto = true;
   ajustarCamadas();
@@ -304,13 +305,14 @@ function criarMapa() {
   try {
     if (!(c.getContext('webgl2') || c.getContext('webgl'))) throw new Error('sem WebGL');
     mapa = new maplibregl.Map({
-      container:'mapa', style:estiloMapa(escuro.matches), center:CENTRO, zoom:pequeno.matches ? 14.6 : 15.2, pitch:em3d ? INCLINACAO : 0, bearing:em3d ? RUMO : 0,
+      container:'mapa', style:estiloMapa(MAPA_ESCURO), center:CENTRO, zoom:pequeno.matches ? 14.6 : 15.2, pitch:em3d ? INCLINACAO : 0, bearing:em3d ? RUMO : 0,
       maxBounds:[[-8.75, 41.36], [-8.1, 41.75]], minZoom:10, maxZoom:20, maxPitch:75, pixelRatio:Math.min(devicePixelRatio || 1, 2),
       canvasContextAttributes:{antialias:true}, attributionControl:false
     });
   } catch (e) {
     console.warn(e);
     mapa = null;
+    $('#mapa').hidden = true;
     $('#sem-mapa').textContent = 'O teu browser não consegue mostrar o mapa. A pesquisa e as horas de chegada funcionam na mesma.';
     $('#sem-mapa').hidden = false;
     for (const b of ['#b-3d', '#b-norte']) $(b).hidden = true;
@@ -323,7 +325,6 @@ function criarMapa() {
   addEventListener('resize', margens);
   mapa.getCanvasContainer().append(caixaEtiquetas);
   mapa.on('style.load', camadas);
-  escuro.addEventListener('change', () => { pronto = false; mapa.setStyle(estiloMapa(escuro.matches), {diff:false}); });
   mapa.on('render', porEtiquetas);
   mapa.on('rotate', () => { $('#b-norte svg').style.transform = `rotate(${-mapa.getBearing()}deg)`; });
   $('#b-norte svg').style.transform = `rotate(${-mapa.getBearing()}deg)`;
