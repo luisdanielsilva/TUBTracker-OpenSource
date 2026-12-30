@@ -390,6 +390,22 @@ class Quilometros(unittest.TestCase):
         self.assertIsNone(x('2', as_(17)))
         self.assertIsNone(s.Atrasos('/nao/existe').dias())
 
+    def test_onde_se_perde_tempo(self):
+        # Horário: 2 min por troço de 500 m. O autocarro sai 1 min tarde, faz B-C em 4 min e C-D em 1 min.
+        for q, m in ((60, 0), (180, 500), (300, 750), (420, 1000), (480, 1500)):
+            self.ler('t1', m, as_(12, 0, q))
+        a = s.Atrasos(os.path.join(self.pasta.name, 'registo.db'))
+
+        def ver(base='distancia', hora=None, viagem=None, tipo=None):
+            return a.perfil(self.h, self.rotas, '2', None, base, hora, tipo, 90, '2026-12-30' if viagem else None, viagem, as_(20))
+        for r in (ver(), ver('horario'), ver('calmas'), ver(hora=12), ver(viagem='t1')):
+            self.assertEqual((r['destino'], r['viagens'], r['iguais'], r['ha_calmas'], r['base'] != 'calmas'), ('LESTE', 1, True, False, True))
+            for x, certo in zip(r['paragens'], ((None, None), (60, None), (180, 120), (120, -60))):
+                for v, c in zip((x['atraso'], x['delta']), certo):
+                    self.assertTrue(v == c or abs(v - c) <= 2, (x, certo))
+        self.assertEqual((ver(hora=13)['viagens'], ver(tipo='sabado')['viagens']), (0, 0))
+        self.assertIsNone(a.perfil(self.h, self.rotas, 'zz', None, 'horario', None, None, 90, None, None, as_(20)))
+
     def test_base_de_dados_antiga_ganha_a_hora_prevista(self):
         self.ler('t1', 0, as_(12))
         self.ler('t1', 700, as_(12, 1, 30))
@@ -507,7 +523,7 @@ class Site(unittest.TestCase):
         self.assertTrue(self.app.erro_horario)
         for c in ('estado', 'rede', 'veiculos', 'malha', 'paragem/B', 'viagem/t1', 'linha/2', 'atrasos/dias'):
             self.assertEqual(self.pedir('/api/' + c)[0], 200, c)
-        for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/api/atrasos', '/api/atrasos/x', '/api/atrasos/dia?dia=ontem', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
+        for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/api/atrasos', '/api/atrasos/x', '/api/atrasos/dia?dia=ontem', '/api/atrasos/perfil?linha=zz', '/api/atrasos/perfil?linha=2&hora=x', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
                   '/dados/tub.zip', '/vendor', '/%00'):
             self.assertEqual(self.pedir(c)[0], 404, c)
         rede = json.loads(self.pedir('/api/rede')[2])

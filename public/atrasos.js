@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const limpar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const POUCO = 20;                                        // com menos passagens, a média fica marcada como pouco segura
-let paragens = new Map(), nomes = new Map(), dias = [], diaAtual = null, dadosDia = null, grupo = 'linhas', ordem = ['n', -1], media = null, pedido = {dia:0, media:0, viagens:0};
+let paragens = new Map(), nomes = new Map(), dias = [], diaAtual = null, dadosDia = null, grupo = 'linhas', ordem = ['n', -1], media = null, pedido = {dia:0, media:0, viagens:0, perfil:0}, viagemPerfil = null;
 
 async function api(caminho, q) {
   let r;
@@ -43,7 +43,7 @@ function escala(valores) {                                // em minutos, sempre 
   return {a:Math.floor(a / passo) * passo, b:Math.ceil(b / passo) * passo, passo};
 }
 /* dados: [{id, n, media, rotulo, nome}]; tipo: barras ou linha. Tem sempre a mesma informação em tabela. */
-function grafico(alvo, titulo, dados, tipo, tocar, escolhida) {
+function grafico(alvo, titulo, dados, tipo, tocar, escolhida, semPontuais) {
   const f = $(alvo), aberta = f.querySelector('details')?.open;
   if (!dados.length) { f.innerHTML = `<figcaption>${esc(titulo)}</figcaption><p class="nota">Sem dados para esta escolha.</p>`; return; }
   const L = 480, A = 210, esq = 34, cima = 10, baixo = 26, {a, b, passo} = escala(dados.map(d => d.media / 60));
@@ -61,7 +61,7 @@ function grafico(alvo, titulo, dados, tipo, tocar, escolhida) {
       : dados.length < 40 ? `<circle class="marca" pointer-events="none" cx="${x(i)}" cy="${y(v)}" r="4.5"/>` : '';
   });
   f.innerHTML = `<figcaption>${esc(titulo)}</figcaption><svg viewBox="0 0 ${L} ${A}" role="group" aria-label="${esc(titulo)}">${s}</svg>
-    <details${aberta ? ' open' : ''}><summary>Ver em tabela</summary>${tabela(['', 'Atraso médio', 'À hora', 'Passagens'], dados.map(d => [esc(d.nome), sinal(d.media), pct(d.pontuais), d.n.toLocaleString('pt-PT')]))}</details>`;
+    <details${aberta ? ' open' : ''}><summary>Ver em tabela</summary>${tabela(['', 'Atraso médio', ...(semPontuais ? [] : ['À hora']), 'Passagens'], dados.map(d => [esc(d.nome), sinal(d.media), ...(semPontuais ? [] : [pct(d.pontuais)]), d.n.toLocaleString('pt-PT')]))}</details>`;
   f.querySelectorAll('.alvo').forEach(e => {
     const d = dados[e.dataset.i], ver = ev => dica(ev, e.getAttribute('aria-label') + (d.n < POUCO ? ' (poucas, ainda pouco seguro)' : ''));
     e.addEventListener('pointermove', ver); e.addEventListener('focus', ver);
@@ -102,6 +102,39 @@ function mostrarMedia() {
     media.linhas.sort((a, b) => b.n - a.n).map(l => [`<button type="button" data-linha="${esc(l.id)}">${esc(l.id)}</button>`, sinal(l.media), pct(l.pontuais), l.n.toLocaleString('pt-PT')])) : '';
 }
 
+/* ----------------------------------------- onde se perde e se ganha tempo */
+
+const verPerfil = tentar(async () => {
+  const linha = $('#o-linha').value, meu = ++pedido.perfil, v = viagemPerfil;
+  if (!linha) return;
+  const r = await api('atrasos/perfil', {linha, destino:$('#o-destino').value, base:$('#o-base').value, ...(v ? {dia:v.dia, viagem:v.viagem}
+    : {hora:$('#o-hora').value, tipo:$('#o-tipo').value, dias:$('#o-dias').value, dia:$('#o-dia').value})});
+  if (meu !== pedido.perfil) return;
+  $('#o-destino').innerHTML = r.sentidos.map(d => `<option${d === r.destino ? ' selected' : ''}>${esc(d)}</option>`).join('');
+  $('#o-viagem').hidden = !v;
+  if (v) $('#o-viagem').innerHTML = `A ver só a viagem das ${esc(v.hora)} de ${esc(data(v.dia, {day:'numeric', month:'long'}))}. <button type="button" class="botao" id="o-todas">Ver todas as viagens</button>`;
+  const ps = r.paragens.map((p, k) => ({...p, k})), ts = ps.filter(p => p.delta !== null), entre = p => `<b>${esc(nomeParagem(ps[p.k - 1].id))}</b> e <b>${esc(nomeParagem(p.id))}</b>`;
+  const com = ps.filter(p => p.atraso !== null), pior = [...ts].sort((a, b) => b.delta - a.delta)[0], melhor = [...ts].sort((a, b) => a.delta - b.delta)[0];
+  let f = r.viagens ? `${v ? 'Esta viagem' : r.viagens === 1 ? 'Uma viagem' : `Em média de ${r.viagens} viagens`}: ` : 'Ainda não há viagens registadas para esta escolha.';
+  if (com.length) f += `${falado(com[0].atraso)} no início e ${falado(com[com.length - 1].atraso)} no fim.`;
+  if (pior?.delta >= 10) f += ` Perde mais entre ${entre(pior)} (${sinal(pior.delta)}).`;
+  if (melhor?.delta <= -10) f += ` Ganha mais entre ${entre(melhor)} (${sinal(melhor.delta)}).`;
+  if (!v && r.viagens && r.viagens < 10) f += ' Ainda são poucas viagens para ter certeza.';
+  $('#o-frase').innerHTML = f;
+  grafico('#g-perfil', 'Atraso ao longo do percurso (minutos). A subir perde tempo, a descer ganha', com.map(p => ({id:p.id, media:p.atraso, n:p.n, pontuais:null, rotulo:p.k + 1, nome:`${p.k + 1}. ${nomeParagem(p.id)}`})), 'linha', null, null, true);
+  const maximo = Math.max(60, ...ts.map(p => Math.abs(p.delta)));
+  $('#o-trocos').innerHTML = ts.map(p => {
+    const c = Math.abs(p.delta) / maximo * 50, metros = p.metros - ps[p.k - 1].metros, texto = `${metros} m em ${min1(p.real)} min, esperado ${min1(p.previsto)} min, ${passagens(p.n_delta)}`;
+    return `<li title="${esc(texto)}"><span>${esc(nomeParagem(ps[p.k - 1].id))} → ${esc(nomeParagem(p.id))}<small>${esc(texto)}</small></span>
+      <span class="eixo" aria-hidden="true"><i class="${p.delta > 0 ? 'perde' : 'ganha'}${!v && p.n_delta < 5 ? ' fraca' : ''}" style="width:${c.toFixed(1)}%"></i></span><b>${sinal(p.delta)}</b></li>`;
+  }).join('') || '<li class="nota">Sem dados para esta escolha.</li>';
+  $('#o-nota').textContent = ($('#o-base').value === 'calmas' && r.base !== 'calmas' ? 'Ainda não há viagens suficientes à noite para comparar. Por agora mostramos o horário repartido pela distância. ' : '')
+    + (r.base === 'calmas' ? 'Compara com o tempo que esta linha leva mesmo à noite, com pouco trânsito.'
+      : r.base === 'horario' ? (r.iguais && r.viagens ? 'Atenção: neste horário a TUB dá o mesmo tempo a todos os troços, curtos ou compridos. Por isso, um troço comprido parece sempre perder tempo.' : 'Compara com as horas do horário oficial em cada paragem.')
+      : 'O horário da TUB dá o mesmo tempo a todos os troços, curtos ou compridos. Aqui repartimos o tempo total da viagem pelos metros de cada troço, para a comparação ser justa.')
+    + ' O primeiro troço não entra, porque o autocarro espera pela hora de sair. Numa só viagem, cada troço pode falhar por meio minuto ou mais.';
+});
+
 /* --------------------------------------------------------------- um dia */
 
 const abrirDia = tentar(async dia => {
@@ -135,7 +168,7 @@ const verViagens = tentar(async (coluna, id) => {
   if (meu !== pedido.viagens) return;
   $('#d-viagens').innerHTML = `<h3 tabindex="-1">${esc(NOME[coluna === 'linha' ? 'linhas' : 'veiculos'](id)[0])}, ${esc(data(diaAtual, {day:'numeric', month:'long'}))}: ${r.viagens.length} viagens</h3>` + r.viagens.map(v => {
     const p = v.paragens[0];
-    return `<details><summary>${p ? relogio(p[1]).slice(0, 5) : ''} · ${coluna === 'linha' ? '' : 'linha ' + esc(v.linha) + ' '}para ${esc(v.destino)} · autocarro ${esc(v.veiculo)} · ${v.n ? sinal(v.media) : 'sem média'}</summary>${
+    return `<details><summary>${p ? relogio(p[1]).slice(0, 5) : ''} · ${coluna === 'linha' ? '' : 'linha ' + esc(v.linha) + ' '}para ${esc(v.destino)} · autocarro ${esc(v.veiculo)} · ${v.n ? sinal(v.media) : 'sem média'}</summary><button type="button" class="botao" data-viagem="${esc(v.viagem)}" data-linha="${esc(v.linha)}" data-hora="${p ? relogio(p[1]).slice(0, 5) : ''}">Ver onde perdeu tempo</button>${
       tabela(['Paragem', 'Horário', 'Passou', 'Diferença'], v.paragens.map(([id, a, b, k]) => [esc(nomeParagem(id)), relogio(a).slice(0, 5), relogio(b), sinal(b - a) + (k ? '' : ' *')]))}</details>`;
   }).join('') + '<p class="nota">* Primeira paragem: é a hora a que o autocarro foi visto lá, não a que saiu. Não entra nas médias.</p>';
   $('#d-viagens h3').focus();
@@ -145,6 +178,17 @@ const verViagens = tentar(async (coluna, id) => {
 
 for (const i of ['#m-linha', '#m-paragem', '#m-hora', '#m-tipo', '#m-dias']) $(i).addEventListener('change', verMedia);
 $('#f-media').addEventListener('submit', e => { e.preventDefault(); verMedia(); });
+for (const i of ['#o-hora', '#o-tipo', '#o-dias', '#o-dia', '#o-destino']) $(i).addEventListener('change', () => { viagemPerfil = null; verPerfil(); });
+$('#o-linha').addEventListener('change', () => { viagemPerfil = null; $('#o-destino').innerHTML = ''; verPerfil(); });
+$('#o-base').addEventListener('change', verPerfil);
+$('#f-onde').addEventListener('submit', e => e.preventDefault());
+$('#o-viagem').addEventListener('click', e => { if (e.target.closest('#o-todas')) { viagemPerfil = null; verPerfil(); } });
+$('#d-viagens').addEventListener('click', e => {
+  const b = e.target.closest('[data-viagem]');
+  if (!b) return;
+  viagemPerfil = {dia:diaAtual, viagem:b.dataset.viagem, hora:b.dataset.hora};
+  $('#o-linha').value = b.dataset.linha; $('#o-destino').innerHTML = ''; verPerfil(); $('#onde').scrollIntoView();
+});
 $('#m-linhas').addEventListener('click', e => { const b = e.target.closest('[data-linha]'); if (b) { $('#m-linha').value = b.dataset.linha; verMedia(); } });
 $('#d-dia').addEventListener('change', e => { if (e.target.value) abrirDia(e.target.value); });
 $('#d-antes').addEventListener('click', () => { const d = dias.filter(d => d.dia < diaAtual).pop(); if (d) abrirDia(d.dia); });
@@ -164,13 +208,17 @@ tentar(async () => {
   for (const [, num, nome] of rede.linhas) if (!nomes.has(num)) nomes.set(num, nome);
   dias = ds.dias;
   $('#m-linha').insertAdjacentHTML('beforeend', [...nomes].map(([n, t]) => `<option value="${esc(n)}">${esc(n)} · ${esc(t)}</option>`).join(''));
+  $('#o-linha').innerHTML = $('#m-linha').innerHTML.replace(/<option value="">.*?<\/option>/, '');
   $('#l-paragens').innerHTML = rede.paragens.map(p => `<option value="${esc(p[1])} · ${esc(p[0])}">${esc(p[5].join(', '))}</option>`).join('');
   $('#m-hora').insertAdjacentHTML('beforeend', Array.from({length:24}, (_, k) => (k + 5) % 24).map(h => `<option value="${h}">${h}h às ${(h + 1) % 24}h</option>`).join(''));
+  $('#o-hora').insertAdjacentHTML('beforeend', [...$('#m-hora').options].slice(1).map(o => `<option value="${o.value}">das ${o.text}</option>`).join(''));
   const q = new URLSearchParams(location.search);
   for (const k of ['linha', 'hora', 'tipo']) if ([...$('#m-' + k).options].some(o => o.value === q.get(k))) $('#m-' + k).value = q.get(k);
+  if ($('#m-linha').value) $('#o-linha').value = $('#m-linha').value; else if (nomes.has('2')) $('#o-linha').value = '2';
   if (paragens.has(q.get('paragem'))) $('#m-paragem').value = `${nomeParagem(q.get('paragem'))} · ${q.get('paragem')}`;
   if (!dias.length) { avisar('Ainda não há dados para mostrar.'); return; }
   $('#d-dia').min = dias[0].dia; $('#d-dia').max = dias[dias.length - 1].dia;
-  await Promise.all([verMedia(), abrirDia(dias[dias.length - 1].dia)]);
+  $('#o-dia').min = dias[0].dia; $('#o-dia').max = dias[dias.length - 1].dia;
+  await Promise.all([verMedia(), verPerfil(), abrirDia(dias[dias.length - 1].dia)]);
 })();
 })();

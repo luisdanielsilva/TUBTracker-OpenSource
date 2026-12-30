@@ -16,6 +16,7 @@
   <h1>Atrasos dos autocarros</h1>
   <p class="oficial">Site não oficial</p>
   <p class="nota">Diferença entre o horário da TUB e a hora a que cada autocarro passou, calculada pelo GPS. Erro habitual de cerca de meio minuto por passagem. Até 2 minutos para qualquer lado conta como à hora. A primeira paragem de cada viagem não entra nas médias.</p>
+  <p class="nota">O horário da TUB reparte o tempo de cada viagem por igual entre as paragens, sem contar com a distância. Por isso, a meio do percurso, parte da diferença pode vir do próprio horário e não do autocarro.</p>
   <p id="aviso" role="status" hidden></p>
 </header>
 <main>
@@ -32,6 +33,25 @@
     <p id="m-frase" class="frase" aria-live="polite"></p>
     <div class="graficos"><figure id="g-horas"></figure><figure id="g-dias"></figure></div>
     <div id="m-linhas"></div>
+  </section>
+  <section aria-labelledby="t-onde" id="onde">
+    <h2 id="t-onde">Onde se perde e se ganha tempo</h2>
+    <form id="f-onde" class="filtros">
+      <label>Linha <select id="o-linha"></select></label>
+      <label class="largo">Sentido <select id="o-destino"></select></label>
+      <label>Viagens que saem <select id="o-hora"><option value="">A qualquer hora</option></select></label>
+      <label>Dias <select id="o-tipo"><option value="">Todos</option><option value="util">Dias úteis</option><option value="sabado">Sábados</option><option value="domingo">Domingos e feriados</option></select></label>
+      <label>Período <select id="o-dias"><option value="7">7 dias</option><option value="30">30 dias</option><option value="90" selected>90 dias</option><option value="365">1 ano</option></select></label>
+      <label>Só neste dia <input id="o-dia" type="date"></label>
+      <label class="largo">Comparar com <select id="o-base"><option value="distancia">Horário, repartido pela distância</option><option value="horario">Horário oficial, tal como está</option><option value="calmas">Tempo real à noite (21h às 7h)</option></select></label>
+    </form>
+    <p id="o-viagem" class="nota" hidden></p>
+    <p id="o-frase" class="frase" aria-live="polite"></p>
+    <figure id="g-perfil"></figure>
+    <h3>Troço a troço</h3>
+    <p class="legenda"><span class="perde">Perde tempo</span><span class="ganha">Ganha tempo</span></p>
+    <ol id="o-trocos" class="trocos"></ol>
+    <p id="o-nota" class="nota"></p>
   </section>
   <section aria-labelledby="t-dia">
     <h2 id="t-dia">Um dia</h2>

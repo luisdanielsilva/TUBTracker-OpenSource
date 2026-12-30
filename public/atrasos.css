@@ -1,6 +1,6 @@
 html:has(.pagina), .pagina { height:auto; overflow:auto; overflow-x:hidden; }
-.pagina { background:var(--fundo); --fundo:#eceff3; --cartao:#fff; --grelha:#dfe4ec; }
-@media (prefers-color-scheme:dark) { .pagina { --fundo:#121926; --cartao:#171f2f; --grelha:#2d3951; } }
+.pagina { background:var(--fundo); --fundo:#eceff3; --cartao:#fff; --grelha:#dfe4ec; --perde:#c2571a; --ganha:#2459b8; }
+@media (prefers-color-scheme:dark) { .pagina { --fundo:#121926; --cartao:#171f2f; --grelha:#2d3951; --perde:#d9703a; --ganha:#5b8def; } }
 .cimo, .pagina main { max-width:1080px; margin:0 auto; padding:16px; }
 .cimo { padding-bottom:0; } .cimo #aviso { margin:10px 0 0; } .cimo .nota { max-width:70ch; }
 .pagina section { background:var(--cartao); border-radius:18px; padding:18px; margin-bottom:16px; }
@@ -30,3 +30,17 @@ figure text { fill:var(--suave); font:12px Barlow, sans-serif; }
 .pagina th { font-weight:600; color:var(--suave); font-size:14px; } th button { font-weight:600; min-height:32px; } th[aria-sort] { color:var(--texto); }
 td button, td a { color:var(--azul); font-weight:600; text-align:left; min-height:32px; text-decoration:none; }
 .pagina .nota { margin:8px 0; }
+
+/* onde se perde e se ganha tempo */
+#onde { scroll-margin-top:12px; }
+.legenda { display:flex; gap:18px; margin:4px 0 8px; font-size:14px; }
+.legenda span::before { content:''; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+.legenda .perde::before, .eixo .perde { background:var(--perde); } .legenda .ganha::before, .eixo .ganha { background:var(--ganha); }
+.trocos { list-style:none; margin:0; padding:0; }
+.trocos li { display:grid; grid-template-columns:minmax(0, 1fr) minmax(90px, 34%) 74px; gap:12px; align-items:center; padding:7px 0; border-bottom:1px solid var(--linha); font-size:15px; line-height:1.25; }
+.trocos li.nota { display:block; }
+.trocos small { display:block; color:var(--suave); font-size:13px; }
+.trocos b { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.eixo { position:relative; height:18px; } .eixo::before { content:''; position:absolute; left:50%; top:-7px; bottom:-7px; width:1px; background:var(--suave); }
+.eixo i { position:absolute; top:2px; height:14px; } .eixo .fraca { opacity:.45; }
+.eixo .perde { left:calc(50% + 1px); border-radius:0 4px 4px 0; } .eixo .ganha { right:50%; border-radius:4px 0 0 4px; }
