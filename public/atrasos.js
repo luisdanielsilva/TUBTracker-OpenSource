@@ -107,19 +107,20 @@ function mostrarMedia() {
 const verPerfil = tentar(async () => {
   const linha = $('#o-linha').value, meu = ++pedido.perfil, v = viagemPerfil;
   if (!linha) return;
-  const r = await api('atrasos/perfil', {linha, destino:$('#o-destino').value, base:$('#o-base').value, ...(v ? {dia:v.dia, viagem:v.viagem}
+  const r = await api('atrasos/perfil', {linha, sentido:$('#o-sentido').value, base:$('#o-base').value, ...(v ? {dia:v.dia, viagem:v.viagem}
     : {hora:$('#o-hora').value, tipo:$('#o-tipo').value, dias:$('#o-dias').value, dia:$('#o-dia').value})});
   if (meu !== pedido.perfil) return;
-  $('#o-destino').innerHTML = r.sentidos.map(d => `<option${d === r.destino ? ' selected' : ''}>${esc(d)}</option>`).join('');
+  $('#o-sentido').innerHTML = r.sentidos.map(d => `<option value="${esc(d.id)}"${d.id === r.sentido ? ' selected' : ''}>Para ${esc(d.destino)}, desde ${esc(nomeParagem(d.inicio))}</option>`).join('');
   $('#o-viagem').hidden = !v;
   if (v) $('#o-viagem').innerHTML = `A ver só a viagem das ${esc(v.hora)} de ${esc(data(v.dia, {day:'numeric', month:'long'}))}. <button type="button" class="botao" id="o-todas">Ver todas as viagens</button>`;
   const ps = r.paragens.map((p, k) => ({...p, k})), ts = ps.filter(p => p.delta !== null), entre = p => `<b>${esc(nomeParagem(ps[p.k - 1].id))}</b> e <b>${esc(nomeParagem(p.id))}</b>`;
   const com = ps.filter(p => p.atraso !== null), pior = [...ts].sort((a, b) => b.delta - a.delta)[0], melhor = [...ts].sort((a, b) => a.delta - b.delta)[0];
-  let f = r.viagens ? `${v ? 'Esta viagem' : r.viagens === 1 ? 'Uma viagem' : `Em média de ${r.viagens} viagens`}: ` : 'Ainda não há viagens registadas para esta escolha.';
+  let f = r.viagens ? `${v ? 'Esta viagem' : r.viagens === 1 ? 'Uma viagem' : `Em média de ${r.inteiras} viagens`}: ` : 'Ainda não há viagens registadas para esta escolha.';
   if (com.length) f += `${falado(com[0].atraso)} no início e ${falado(com[com.length - 1].atraso)} no fim.`;
   if (pior?.delta >= 10) f += ` Perde mais entre ${entre(pior)} (${sinal(pior.delta)}).`;
   if (melhor?.delta <= -10) f += ` Ganha mais entre ${entre(melhor)} (${sinal(melhor.delta)}).`;
   if (!v && r.viagens && r.viagens < 10) f += ' Ainda são poucas viagens para ter certeza.';
+  if (!v && r.viagens > r.inteiras) f += ` Os troços contam também com ${r.viagens - r.inteiras === 1 ? 'uma viagem mais curta' : `${r.viagens - r.inteiras} viagens mais curtas`}.`;
   $('#o-frase').innerHTML = f;
   grafico('#g-perfil', 'Atraso ao longo do percurso (minutos). A subir perde tempo, a descer ganha', com.map(p => ({id:p.id, media:p.atraso, n:p.n, pontuais:null, rotulo:p.k + 1, nome:`${p.k + 1}. ${nomeParagem(p.id)}`})), 'linha', null, null, true);
   const maximo = Math.max(60, ...ts.map(p => Math.abs(p.delta)));
@@ -178,8 +179,8 @@ const verViagens = tentar(async (coluna, id) => {
 
 for (const i of ['#m-linha', '#m-paragem', '#m-hora', '#m-tipo', '#m-dias']) $(i).addEventListener('change', verMedia);
 $('#f-media').addEventListener('submit', e => { e.preventDefault(); verMedia(); });
-for (const i of ['#o-hora', '#o-tipo', '#o-dias', '#o-dia', '#o-destino']) $(i).addEventListener('change', () => { viagemPerfil = null; verPerfil(); });
-$('#o-linha').addEventListener('change', () => { viagemPerfil = null; $('#o-destino').innerHTML = ''; verPerfil(); });
+for (const i of ['#o-hora', '#o-tipo', '#o-dias', '#o-dia', '#o-sentido']) $(i).addEventListener('change', () => { viagemPerfil = null; verPerfil(); });
+$('#o-linha').addEventListener('change', () => { viagemPerfil = null; $('#o-sentido').innerHTML = ''; verPerfil(); });
 $('#o-base').addEventListener('change', verPerfil);
 $('#f-onde').addEventListener('submit', e => e.preventDefault());
 $('#o-viagem').addEventListener('click', e => { if (e.target.closest('#o-todas')) { viagemPerfil = null; verPerfil(); } });
@@ -187,7 +188,7 @@ $('#d-viagens').addEventListener('click', e => {
   const b = e.target.closest('[data-viagem]');
   if (!b) return;
   viagemPerfil = {dia:diaAtual, viagem:b.dataset.viagem, hora:b.dataset.hora};
-  $('#o-linha').value = b.dataset.linha; $('#o-destino').innerHTML = ''; verPerfil(); $('#onde').scrollIntoView();
+  $('#o-linha').value = b.dataset.linha; $('#o-sentido').innerHTML = ''; verPerfil(); $('#onde').scrollIntoView();
 });
 $('#m-linhas').addEventListener('click', e => { const b = e.target.closest('[data-linha]'); if (b) { $('#m-linha').value = b.dataset.linha; verMedia(); } });
 $('#d-dia').addEventListener('change', e => { if (e.target.value) abrirDia(e.target.value); });

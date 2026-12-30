@@ -274,7 +274,7 @@ def ordem_linha(numero):
 
 
 class Viagem:
-    __slots__ = ('id', 'linha', 'servico', 'destino', 'padrao', 'paragens', 'seqs', 'cheg', 'part')
+    __slots__ = ('id', 'linha', 'servico', 'destino', 'direcao', 'padrao', 'paragens', 'seqs', 'cheg', 'part')
 
 
 class Horario:
@@ -295,11 +295,12 @@ class Horario:
                 with z.open(nomes[nome]) as f:
                     linhas = csv.reader(io.TextIOWrapper(f, 'utf-8-sig', newline=''), skipinitialspace=True)
                     cab = [c.strip() for c in next(linhas, [])]
+                    cab.append('direction_id')           # opcional: sem ela, fica vazia
                     onde = [cab.index(c) for c in colunas]
-                    minimo = max(onde) + 1
+                    minimo = max(k for k in onde if k < len(cab) - 1) + 1
                     for x in linhas:
                         if len(x) >= minimo:
-                            yield [x[k].strip() for k in onde]
+                            yield [x[k].strip() if k < len(x) else '' for k in onde]
 
             paragens = {i: (n, float(la), float(lo)) for i, n, la, lo in tabela('stops.txt', ('stop_id', 'stop_name', 'stop_lat', 'stop_lon'))}
             linhas = {i: (c or l, l) for i, c, l in tabela('routes.txt', ('route_id', 'route_short_name', 'route_long_name'))}
@@ -319,7 +320,7 @@ class Horario:
                 self.formas[i] = [(la, lo) for _, la, lo in p]
             del formas
 
-            info = {t: (l, s, h, f) for t, l, s, h, f in tabela('trips.txt', ('trip_id', 'route_id', 'service_id', 'trip_headsign', 'shape_id'))}
+            info = {t: (l, s, h, f, d) for t, l, s, h, f, d in tabela('trips.txt', ('trip_id', 'route_id', 'service_id', 'trip_headsign', 'shape_id', 'direction_id'))}
             horas = defaultdict(list)
             comum = {}                                   # cada valor repetido guardado uma só vez
             for t, a, p, s, q in tabela('stop_times.txt', ('trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence')):
@@ -329,7 +330,7 @@ class Horario:
         self.viagens, self.passagens, self.por_linha = {}, defaultdict(list), defaultdict(list)
         self.ignoradas = 0
         for t, lista in horas.items():
-            linha, servico, destino, forma = info[t]
+            linha, servico, destino, forma, direcao = info[t]
             lista.sort(key=lambda x: x[0])
             if len(lista) < 2 or linha not in linhas or not _completar(lista):
                 self.ignoradas += 1
@@ -341,6 +342,7 @@ class Horario:
                 setattr(v, campo, comum.setdefault(x, x))
             if not v.destino:
                 v.destino = paragens[v.paragens[-1]][0]
+            v.direcao = comum.setdefault(direcao, direcao) or v.destino
             p = (forma, v.paragens)
             v.padrao = comum.setdefault(p, p)
             self.viagens[t] = v
@@ -1355,6 +1357,18 @@ def contas_do_dia(bd, dia):
     return contas
 
 
+def _alinhar(paragens, principal):
+    """{k: lugar no percurso principal} para as paragens em comum, sempre por ordem."""
+    lugar, j = {}, 0
+    for k, p in enumerate(paragens):
+        if p in principal[j:]:
+            x = principal.index(p, j)
+            if x - j > 3 and lugar and p in principal[:j]:       # repetida mais à frente: seria um salto enganador
+                continue
+            lugar[k], j = x, x + 1
+    return lugar
+
+
 class Atrasos:
     """As contas da página /atrasos e dos atrasos habituais no mapa. Abre o registo só para leitura e guarda as respostas por uns minutos."""
     TIPOS = {'util': 'dia útil', 'sabado': 'sábado', 'domingo': 'domingo/feriado'}
@@ -1451,7 +1465,7 @@ class Atrasos:
                     'dias': [{'id': k, **por_dia[k].ver()} for k in sorted(por_dia)], 'linhas': [{'id': k, **c.ver()} for k, c in por_linha.items()]}
         return self._ler(('media', linha, paragem, tipo, dias, desde), 300, fazer)
 
-    def perfil(self, h, rotas, linha, destino, base, hora, tipo, dias, dia, viagem, agora):
+    def perfil(self, h, rotas, linha, sentido, base, hora, tipo, dias, dia, viagem, agora):
         """Onde se perde e se ganha tempo ao longo do percurso.
 
         O horário da TUB reparte o tempo da viagem por igual entre as paragens, sem olhar às distâncias: contra ele, um troço comprido
@@ -1461,39 +1475,43 @@ class Atrasos:
         viagens = [v for i in h.linhas if h.linhas[i][0] == linha for v in h.por_linha[i]]
         if not viagens:
             return None
-        ativos = h.ativos(hoje_em(agora))
-        sentidos = [d for d, _ in Counter({d: sum(1 + 1000 * (v.servico in ativos) for v in viagens if v.destino == d) for d in {v.destino for v in viagens}}).most_common()]
-        destino = destino if destino in sentidos else sentidos[0]
-        padrao = Counter(v.padrao for v in viagens if v.destino == destino).most_common(1)[0][0]
-        if viagem and viagem in h.viagens and h.viagens[viagem].linha in h.linhas and h.linhas[h.viagens[viagem].linha][0] == linha:
-            padrao, destino = h.viagens[viagem].padrao, h.viagens[viagem].destino
+        # Um sentido junta todas as variantes: as viagens curtas contam nos troços que têm em comum com o percurso principal.
+        principais = {}
+        for d in {v.direcao for v in viagens}:
+            vezes = Counter(v.padrao for v in viagens if v.direcao == d)
+            principais[d] = max(vezes, key=lambda p: (vezes[p] * len(p[1]), p))
+        nome = {p: v.destino for v in viagens for p in (v.padrao,)}
+        ordem = sorted(principais)
+        sentido = sentido if sentido in principais else ordem[0]
+        padrao = principais[sentido]
+        if viagem and viagem in h.viagens and h.linhas[h.viagens[viagem].linha][0] == linha:
+            padrao, sentido = h.viagens[viagem].padrao, h.viagens[viagem].direcao
         paragens, metros_ = padrao[1], rotas.rota(padrao)[1]
-        n, total = len(paragens), max(metros_[-1] - metros_[0], 1)
-        desde = (hoje_em(agora) - dt.timedelta(dias)).isoformat()
+        n, desde = len(paragens), (hoje_em(agora) - dt.timedelta(dias)).isoformat()
 
         def corridas(bd, calmas):
-            """[(início previsto, {ordem: hora real}, [segundos previstos desde o início])] das viagens escolhidas."""
+            """[(início previsto, {k: hora real}, [segundos previstos], [metros], {k: lugar no percurso principal})] das viagens escolhidas."""
             filtro, valores = 'v.linha = ? AND v.dia >= ?', [linha, desde]
-            if calmas:
-                filtro, valores = filtro + ' AND v.n_paragens = ?', valores + [n]
-            elif viagem:
+            if not calmas and viagem:
                 filtro, valores = 'v.linha = ? AND v.dia = ? AND v.viagem = ?', [linha, dia, viagem]
-            else:
-                filtro, valores = filtro + ' AND v.n_paragens = ?' + (' AND v.dia = ?' if dia else ''), valores + [n] + ([dia] if dia else [])
+            elif not calmas and dia:
+                filtro, valores = filtro + ' AND v.dia = ?', valores + [dia]
             grupos = {}
-            for i, d, vg, k, p, real, plano in bd.execute(f'''SELECT v.id, v.dia, v.viagem, p.ordem, p.paragem, p.hora, p.previsto
+            for i, d, vg, np, k, p, real, plano in bd.execute(f'''SELECT v.id, v.dia, v.viagem, v.n_paragens, p.ordem, p.paragem, p.hora, p.previsto
                     FROM viagens v JOIN passagens p ON p.id_viagem = v.id WHERE {filtro} AND p.previsto IS NOT NULL ORDER BY v.id, p.ordem''', valores):
-                grupos.setdefault((i, d, vg), []).append((k, p, real, plano))
-            for (_, d, vg), passos in grupos.items():
-                if any(k >= n or paragens[k] != p for k, p, _, _ in passos):
-                    continue
+                grupos.setdefault((i, d, vg, np), []).append((k, p, real, plano))
+            for (_, d, vg, np), passos in grupos.items():
                 v, plano = h.viagens.get(vg), {k: x for k, _, _, x in passos}
-                if v and v.paragens == paragens and all(previsto(v, d, k) == x for k, x in plano.items()):
-                    inicio, previstos = previsto(v, d, 0), [v.cheg[k] - v.part[0] if k else 0 for k in range(n)]
-                elif 0 in plano and n - 1 in plano:      # viagem de um horário antigo: só as pontas interessam à base por distância
-                    inicio, previstos = plano[0], [plano.get(k, plano[0]) - plano[0] for k in range(n)]
-                    if base == 'horario' and len(plano) < n:
+                if v and all(k < len(v.paragens) and v.paragens[k] == p and previsto(v, d, k) == x for k, p, _, x in passos):
+                    if v.direcao != sentido:
                         continue
+                    inicio, previstos = previsto(v, d, 0), [v.cheg[k] - v.part[0] if k else 0 for k in range(len(v.paragens))]
+                    mets, lugar = rotas.rota(v.padrao)[1], _alinhar(v.paragens, paragens)
+                elif np == n and 0 in plano and n - 1 in plano and all(k < n and paragens[k] == p for k, p, _, _ in passos):
+                    if base == 'horario' and len(plano) < n:     # viagem de um horário antigo: só as pontas chegam para a base por distância
+                        continue
+                    inicio, previstos = plano[0], [plano.get(k, plano[0]) - plano[0] for k in range(n)]
+                    mets, lugar = metros_, {k: k for k in range(n)}
                 else:
                     continue
                 hd = _hora_do_dia(inicio, d)
@@ -1501,44 +1519,48 @@ class Atrasos:
                     continue
                 if not calmas and not viagem and ((hora is not None and hd != hora) or (tipo and tipo_dia(dt.date.fromisoformat(d)) != self.TIPOS[tipo])):
                     continue
-                yield inicio, {k: r for k, _, r, x in passos if k and abs(r - x) <= 3600}, previstos
+                yield inicio, {k: r for k, _, r, x in passos if k and abs(r - x) <= 3600}, previstos, mets, lugar
 
         def fazer(bd):
             calmos = [[] for _ in range(n)]
-            for _, reais, _ in corridas(bd, True):
+            for _, reais, _, _, lugar in corridas(bd, True):
                 for k in reais:
-                    if k - 1 in reais and 0 <= reais[k] - reais[k - 1] <= 1200:
-                        calmos[k].append(reais[k] - reais[k - 1])
+                    if k - 1 in reais and k in lugar and lugar.get(k - 1) == lugar[k] - 1 and 0 <= reais[k] - reais[k - 1] <= 1200:
+                        calmos[lugar[k]].append(reais[k] - reais[k - 1])
             ha_calmas = all(len(x) >= 5 for x in calmos[2:])
             usar = 'distancia' if base == 'calmas' and not ha_calmas else base
-            atrasos, deltas, reais_s, planos_s, quantas, iguais = [[] for _ in range(n)], [[] for _ in range(n)], [[] for _ in range(n)], [[] for _ in range(n)], 0, True
-            for inicio, reais, previstos in corridas(bd, False):
-                if not viagem and len(reais) < .8 * (n - 1):
+            deltas, reais_s, planos_s, curvas, iguais = [[] for _ in range(n)], [[] for _ in range(n)], [[] for _ in range(n)], [], True
+            for inicio, reais, previstos, mets, lugar in corridas(bd, False):
+                m = len(previstos)
+                if not viagem and len(reais) < .8 * (m - 1):
                     continue                             # com viagens vistas só em parte, o início e o fim seriam de autocarros diferentes
-                quantas += 1
                 passos = [b - a for a, b in zip(previstos, previstos[1:])][:-1] or [0]           # o último leva o acerto dos minutos
                 iguais = iguais and max(passos) - min(passos) <= 2
-                if usar == 'distancia':
-                    plano = [previstos[-1] * (m - metros_[0]) / total for m in metros_]
-                elif usar == 'calmas':
-                    plano = [0, previstos[-1] * (metros_[1] - metros_[0]) / total]
-                    for x in calmos[2:]:
-                        plano.append(plano[-1] + sum(x) / len(x))
-                else:
-                    plano = previstos
+                plano = previstos if usar == 'horario' else [previstos[-1] * (x - mets[0]) / max(mets[-1] - mets[0], 1) for x in mets]
+                if usar == 'calmas':                     # fora do percurso principal não há tempos calmos: fica a distância
+                    noite = [0.0]
+                    for k in range(1, m):
+                        x = calmos[lugar[k]] if k in lugar and lugar.get(k - 1) == lugar[k] - 1 else None
+                        noite.append(noite[-1] + (sum(x) / len(x) if x else plano[k] - plano[k - 1]))
+                    plano = noite
+                curvas.append({lugar[k]: r - inicio - plano[k] for k, r in reais.items() if k in lugar})
                 for k, r in reais.items():
-                    atrasos[k].append(r - inicio - plano[k])
-                    if k - 1 in reais and 0 <= r - reais[k - 1] <= 1200:
-                        reais_s[k].append(r - reais[k - 1])
-                        planos_s[k].append(plano[k] - plano[k - 1])
-                        deltas[k].append(reais_s[k][-1] - planos_s[k][-1])
+                    if k - 1 in reais and k in lugar and lugar.get(k - 1) == lugar[k] - 1 and 0 <= r - reais[k - 1] <= 1200:
+                        j = lugar[k]
+                        reais_s[j].append(r - reais[k - 1])
+                        planos_s[j].append(plano[k] - plano[k - 1])
+                        deltas[j].append(reais_s[j][-1] - planos_s[j][-1])
+            # A curva só junta viagens do percurso todo, pela mesma razão. Se não houver nenhuma, mostra as curtas.
+            inteiras = [c for c in curvas if len(c) >= .8 * (n - 1)] or curvas
+            atrasos = [[c[j] for c in inteiras if j in c] for j in range(n)]
 
             def media(x):
                 return round(sum(x) / len(x)) if x else None
-            return {'linha': linha, 'sentidos': sentidos, 'destino': destino, 'base': usar, 'ha_calmas': ha_calmas, 'iguais': iguais, 'viagens': quantas,
+            return {'linha': linha, 'sentido': sentido, 'sentidos': [{'id': d, 'destino': nome[principais[d]], 'inicio': principais[d][1][0]} for d in ordem],
+                    'base': usar, 'ha_calmas': ha_calmas, 'iguais': iguais, 'viagens': len(curvas), 'inteiras': len(inteiras),
                     'paragens': [{'id': p, 'metros': round(metros_[k] - metros_[0]), 'atraso': media(atrasos[k]), 'n': len(atrasos[k]), 'delta': media(deltas[k]),
                                   'n_delta': len(deltas[k]), 'real': media(reais_s[k]), 'previsto': media(planos_s[k])} for k, p in enumerate(paragens)]}
-        return self._ler(('perfil', h.versao, linha, destino, base, hora, tipo, dias, dia, viagem, desde), 120, fazer)
+        return self._ler(('perfil', h.versao, linha, sentido, base, hora, tipo, dias, dia, viagem, desde), 120, fazer)
 
     def habitual(self, paragem, agora):
         """Função (linha ou None, hora Unix) -> {atraso, n}: o costume nesta paragem nos últimos 60 dias, ou None se há poucos dados."""
@@ -1820,7 +1842,7 @@ class App:
         if i == 'perfil' and linha and q.get('tipo', '') in ('', *a.TIPOS) and q.get('base', 'distancia') in ('distancia', 'horario', 'calmas'):
             h, rotas, _ = self._tudo()
             viagem = q.get('viagem') if dia else None
-            return a.perfil(h, rotas, linha, q.get('destino'), q.get('base', 'distancia'), hora, q.get('tipo') or None, dias, dia, viagem or None, time.time())
+            return a.perfil(h, rotas, linha, q.get('sentido'), q.get('base', 'distancia'), hora, q.get('tipo') or None, dias, dia, viagem or None, time.time())
         if i == 'media' and q.get('tipo', '') in ('', *a.TIPOS):
             return a.media(linha, paragem, q.get('tipo') or None, dias, time.time())
         return None

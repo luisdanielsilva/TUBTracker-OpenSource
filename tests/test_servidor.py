@@ -399,7 +399,7 @@ class Quilometros(unittest.TestCase):
         def ver(base='distancia', hora=None, viagem=None, tipo=None):
             return a.perfil(self.h, self.rotas, '2', None, base, hora, tipo, 90, '2026-12-30' if viagem else None, viagem, as_(20))
         for r in (ver(), ver('horario'), ver('calmas'), ver(hora=12), ver(viagem='t1')):
-            self.assertEqual((r['destino'], r['viagens'], r['iguais'], r['ha_calmas'], r['base'] != 'calmas'), ('LESTE', 1, True, False, True))
+            self.assertEqual((r['sentidos'][0]['destino'], r['viagens'], r['iguais'], r['ha_calmas'], r['base'] != 'calmas'), ('LESTE', 1, True, False, True))
             for x, certo in zip(r['paragens'], ((None, None), (60, None), (180, 120), (120, -60))):
                 for v, c in zip((x['atraso'], x['delta']), certo):
                     self.assertTrue(v == c or abs(v - c) <= 2, (x, certo))
@@ -409,6 +409,27 @@ class Quilometros(unittest.TestCase):
         self.assertEqual((ver()['viagens'], ver(viagem='t2')['viagens']), (1, 1))
         self.assertEqual((ver(hora=13)['viagens'], ver(tipo='sabado')['viagens']), (0, 0))
         self.assertIsNone(a.perfil(self.h, self.rotas, 'zz', None, 'horario', None, None, 90, None, None, as_(20)))
+
+    def test_viagens_curtas_ficam_no_mesmo_sentido(self):
+        z = fazer_zip(extra_viagens='curta,2,util,RUA C,f\n', extra_horas='curta,13:00:00,13:00:00,B,1\ncurta,13:02:00,13:02:00,C,2\ncurta,13:04:00,13:04:00,D,3\n')
+        saida = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(z)) as a, zipfile.ZipFile(saida, 'w') as b:
+            for n in a.namelist():
+                x = a.read(n).decode('utf-8-sig')
+                if n == 'trips.txt':
+                    x = '\n'.join(l + (',direction_id' if k == 0 else ',0') for k, l in enumerate(x.strip().split('\n')))
+                b.writestr(n, x)
+        self.h = s.Horario(saida.getvalue())
+        self.rotas = s.Rotas(self.h, s.Estradas('/nao/existe.json'))
+        for k, m in enumerate((0, 500, 1000, 1500)):
+            self.ler('t1', m, as_(12, 2 * k))
+        for k, m in enumerate((500, 1000, 1500)):        # a curta perde 1 min entre C e D
+            self.ler('curta', m, as_(13, 2 * k + (k == 2)))
+        r = s.Atrasos(os.path.join(self.pasta.name, 'registo.db')).perfil(self.h, self.rotas, '2', None, 'distancia', None, None, 90, None, None, as_(20))
+        self.assertEqual(([(x['id'], x['destino'], x['inicio']) for x in r['sentidos']], r['viagens'], r['inteiras']), ([('0', 'LESTE', 'A')], 2, 1))
+        self.assertEqual([x['n_delta'] for x in r['paragens']], [0, 0, 1, 2])
+        self.assertAlmostEqual(r['paragens'][3]['delta'], 30, delta=2)       # média das duas
+        self.assertAlmostEqual(r['paragens'][3]['atraso'], 0, delta=2)       # a curva é só da inteira
 
     def test_base_de_dados_antiga_ganha_a_hora_prevista(self):
         self.ler('t1', 0, as_(12))
