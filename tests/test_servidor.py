@@ -1,0 +1,393 @@
+"""Testes sem internet: python3 -m unittest discover tests"""
+import datetime as dt
+import io
+import json
+import os
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+import zipfile
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import servidor as s
+
+
+# ---------------------------------------------------- codificar feeds à mão
+
+def varint(n):
+    n &= (1 << 64) - 1
+    b = bytearray()
+    while n > 127:
+        b.append(n & 127 | 128)
+        n >>= 7
+    b.append(n)
+    return bytes(b)
+
+
+def campo(n, v):
+    if isinstance(v, int):
+        return varint(n << 3) + varint(v)
+    if isinstance(v, float):
+        return varint(n << 3 | 5) + struct.pack('<f', v)
+    v = v.encode() if isinstance(v, str) else v
+    return varint(n << 3 | 2) + varint(len(v)) + v
+
+
+def feed(hora, *entidades):
+    return campo(1, campo(1, '2.0') + campo(3, int(hora))) + b''.join(campo(2, e) for e in entidades)
+
+
+def previsao(viagem, paragens=(), data='20261230', estado=0, atraso=None):
+    """paragens: (seq, {'atraso'|'hora': n} ou None, estado)"""
+    b = campo(1, campo(1, viagem) + (campo(3, data) if data else b'') + campo(4, estado))
+    for seq, e, st in paragens:
+        x = campo(1, seq) + campo(5, st)
+        if e:
+            x += campo(2, b''.join(campo(1 if k == 'atraso' else 2, v) for k, v in e.items()))
+        b += campo(2, x)
+    if atraso is not None:
+        b += campo(5, atraso)
+    return campo(1, viagem) + campo(3, b)
+
+
+def veiculo(nome, viagem, lat, lon, hora, seq=2):
+    v = campo(1, campo(1, viagem) + campo(3, '20261230')) + campo(2, campo(1, float(lat)) + campo(2, float(lon)))
+    return campo(1, nome) + campo(4, v + campo(3, seq) + campo(5, int(hora)) + campo(8, campo(1, nome) + campo(2, nome)))
+
+
+# ---------------------------------------------------------- um horário pequeno
+# Quatro paragens a direito para leste, a 500 m umas das outras.
+LAT, LON, PASSO = 41.55, -8.43, 500 / s.MX
+
+
+def fazer_zip(formas=None, extra_viagens='', extra_horas='', pasta=''):
+    stops = 'stop_id,stop_name,stop_lat,stop_lon\n' + ''.join(f'{c},"Rua {c}",{LAT},{LON + i * PASSO}\n' for i, c in enumerate('ABCD'))
+    if formas is None:
+        formas = [('f', LAT, LON + i * PASSO / 5, i) for i in range(16)]
+    f = {'stops.txt': stops,
+         'routes.txt': 'route_id,route_short_name,route_long_name\n10,10,DEZ\n2,2,DOIS\n9,9,VAZIA\n',
+         'trips.txt': 'trip_id,route_id,service_id,trip_headsign,shape_id\n' 't1,2,util,LESTE,f\nt2,2,util,LESTE,f\n'
+                      'noite,2,util,LESTE,f\ndom,10,domingo,LESTE,f\nmaluca,9,util,LESTE,f\n' + extra_viagens,
+         'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\n' + ''.join(
+             f'{t},{h:02}:{m + 2 * i:02}:00,{h:02}:{m + 2 * i:02}:00,{c},{i + 1}\n' for t, h, m in
+             (('t1', 12, 0), ('t2', 12, 30), ('noite', 25, 0), ('dom', 12, 10)) for i, c in enumerate('ABCD')) +
+             'maluca,12:00:00,12:00:00,A,1\nmaluca,43:45:00,43:45:00,B,2\n' + extra_horas,
+         'shapes.txt': 'shape_id, shape_pt_lat, shape_pt_lon, shape_pt_sequence\n' + ''.join(f'{a},{b},{c},{d}\n' for a, b, c, d in formas),
+         'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n'
+                         'util,1,1,1,1,1,0,0,20260101,20271231\ndomingo,0,0,0,0,0,0,1,20260101,20271231\n',
+         'calendar_dates.txt': 'service_id,date,exception_type\nutil,20190101,2\n'}
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z:
+        for n, t in f.items():
+            z.writestr(pasta + n, ('\ufeff' + t).encode())
+    return b.getvalue()
+
+
+DIA = dt.date(2026, 12, 30)                              # quarta-feira
+BASE = s.inicio_dia(DIA)
+
+
+def as_(h, m=0, seg=0):
+    return BASE + h * 3600 + m * 60 + seg
+
+
+def ler(*entidades, hora=None):
+    return s.ler_feed(feed(hora or as_(12), *entidades))[1]
+
+
+class Leitor(unittest.TestCase):
+    def test_atraso_negativo_e_posicao(self):
+        hora, p, v = s.ler_feed(feed(1000, previsao('t1', [(2, {'atraso': -90}, 0)]), veiculo('77', 't1', 41.5, -8.4, 990)))
+        self.assertEqual(hora, 1000)
+        self.assertEqual(p['t1']['paragens'][0]['chegada']['atraso'], -90)
+        self.assertAlmostEqual(v[0]['p']['lon'], -8.4, 5)
+        self.assertEqual((v[0]['c']['nome'], v[0]['hora']), ('77', 990))
+
+    def test_recusa_html_e_cortes(self):
+        for mau in (b'<!DOCTYPE html><html><body>502 Bad Gateway</body></html>', b'', feed(1000, previsao('t1'))[:-3]):
+            with self.assertRaises(ValueError):
+                s.ler_feed(mau)
+
+    def test_apagados(self):
+        self.assertEqual(s.ler_feed(feed(1, campo(2, 1) + previsao('t1')))[1], {})
+
+
+class Calendario(unittest.TestCase):
+    def test_feriados(self):
+        self.assertEqual(s.pascoa(2026), dt.date(2026, 4, 5))
+        self.assertEqual(s.pascoa(2027), dt.date(2027, 3, 28))
+        for d in ((2026, 4, 3), (2026, 4, 5), (2026, 6, 4), (2026, 6, 24), (2027, 1, 1)):
+            self.assertTrue(s.feriado(dt.date(*d)), d)
+        self.assertFalse(s.feriado(DIA))
+
+    def test_ano_novo_usa_domingo(self):
+        h = s.Horario(fazer_zip())
+        self.assertEqual(h.ativos(dt.date(2027, 1, 1)), {'domingo'})
+        self.assertEqual(h.ativos(DIA), {'util'})
+
+    def test_excecao_no_feriado_manda(self):
+        h = s.Horario(fazer_zip())
+        h.excecoes[dt.date(2027, 1, 1)] = {'util': False, 'domingo': True}
+        self.assertEqual(h.ativos(dt.date(2027, 1, 1)), {'domingo'})
+
+    def test_mudanca_da_hora(self):
+        self.assertEqual(s.inicio_dia(dt.date(2026, 3, 29)), int(dt.datetime(2026, 3, 28, 23, tzinfo=s.LISBOA).timestamp()))
+
+
+class Passagens(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.h = s.Horario(fazer_zip(pasta='gtfs/'))
+
+    def ver(self, paragem, agora, previsoes=None):
+        return s.passagens(self.h, paragem, previsoes or {}, agora)
+
+    def test_horario(self):
+        self.assertEqual(list(self.h.linhas), ['2', '10'])       # por número, sem a linha só com horas impossíveis
+        self.assertEqual(self.h.ignoradas, 1)
+        r = self.ver('B', as_(11, 55))
+        self.assertEqual([(x['viagem'], x['hora'], x['vivo']) for x in r], [('t1', as_(12, 2), False), ('t2', as_(12, 32), False)])
+
+    def test_ultima_paragem_nao_tem_passagens(self):
+        self.assertEqual(self.ver('D', as_(11, 55)), [])
+
+    def test_atrasado_continua_na_lista(self):
+        p = ler(previsao('t1', [(2, {'hora': as_(12, 12)}, 0)]))
+        r = self.ver('B', as_(12, 10), p)[0]
+        self.assertEqual((r['viagem'], r['hora'], r['horario'], r['vivo']), ('t1', as_(12, 12), as_(12, 2), True))
+        self.assertEqual(self.ver('C', as_(12, 10), p)[0]['hora'], as_(12, 14))    # leva o atraso para a frente
+        self.assertNotIn('t1', [x['viagem'] for x in self.ver('A', as_(11, 59), p)])
+        r = s.prever(self.h.viagens['t1'], p['t1'], as_(12, 10))
+        self.assertEqual((r.proxima, r.horas[0], r.atrasos[1:]), (1, None, [600, 600, 600]))
+
+    def test_suprimida_e_saltada(self):
+        r = self.ver('B', as_(11, 55), ler(previsao('t1', estado=3)))[0]
+        self.assertTrue(r['suprimida'] and not r['vivo'])
+        p = ler(previsao('t1', [(1, {'atraso': 60}, 0), (2, None, 1)]))
+        self.assertTrue(self.ver('B', as_(11, 55), p)[0]['suprimida'])
+        self.assertEqual(self.ver('C', as_(11, 55), p)[0]['hora'], as_(12, 5))
+
+    def test_atraso_so_da_viagem(self):
+        self.assertEqual(self.ver('C', as_(11, 55), ler(previsao('t1', atraso=120)))[0]['hora'], as_(12, 6))
+        self.assertFalse(self.ver('C', as_(11, 55), ler(previsao('t1')))[0]['vivo'])
+
+    def test_feed_velho_nao_conta(self):
+        v = s.Vivo()
+        v.previsoes, v.hora_previsoes = ler(previsao('t1', atraso=60)), as_(12)
+        self.assertTrue(v.previsoes_validas(as_(12, 4)))
+        self.assertFalse(v.previsoes_validas(as_(12, 6)))
+
+    def test_depois_da_meia_noite(self):
+        agora = as_(25, 1)                               # 01:01 de quinta, viagem de quarta
+        r = self.ver('B', agora)[0]
+        self.assertEqual((r['viagem'], r['hora']), ('noite', as_(25, 2)))
+        p = ler(previsao('noite', [(2, {'atraso': 60}, 0)], data=None), hora=agora)
+        r = self.ver('B', agora, p)
+        self.assertEqual((r[0]['hora'], r[0]['vivo']), (as_(25, 3), True))
+        self.assertEqual(s.prever(self.h.viagens['noite'], p['noite'], agora).dia, DIA)
+
+
+class Geometria(unittest.TestCase):
+    def test_rua_nos_dois_sentidos(self):
+        # Vai 1000 m para leste e volta pela mesma rua: B é servida à ida e à volta.
+        t = s.Traco([(0, 0), (1000, 0), (1000, 6), (0, 6)])
+        r = s.corresponder(t, [(0, -5), (500, -5), (1000, 0), (500, 10), (0, 10)])
+        self.assertEqual([round(x, -1) for x in r], [0, 500, 1000, 1510, 2010])
+
+    def test_paragem_longe_fica_de_fora(self):
+        self.assertEqual(s.corresponder(s.Traco([(0, 0), (1000, 0)]), [(0, 0), (500, 300), (900, 0)]), [0, None, 900])
+
+    def test_polilinha(self):
+        p = [(41.55, -8.43), (41.55123, -8.42999), (41.5, -8.5)]
+        self.assertEqual(s.descodificar(s.codificar(p)), p)
+        self.assertEqual(s.codificar([(38.5, -120.2), (40.7, -120.95), (43.252, -126.453)]), '_p~iF~ps|U_ulLnnqC_mqNvxq`@')
+
+
+def resposta_osrm(url, fator=1.0, longe=5.0, codigo='Ok'):
+    """Imita o OSRM: cada troço faz um desvio pelo meio."""
+    p = [tuple(map(float, x.split(','))) for x in url.split('/driving/')[1].split('?')[0].split(';')]
+    pernas = []
+    for (a, b), (c, d) in zip(p, p[1:]):
+        meio = [(a + c) / 2, (b + d) / 2 + .0002]
+        reto = s._reta((b, a), (d, c))
+        pernas.append({'distance': reto * fator, 'steps': [{'geometry': {'coordinates': [[a, b], meio]}}, {'geometry': {'coordinates': [meio, [c, d]]}}]})
+    return json.dumps({'code': codigo, 'routes': [{'legs': pernas}], 'waypoints': [{'distance': longe}] * len(p)}).encode()
+
+
+class PercursosOSRM(unittest.TestCase):
+    def setUp(self):
+        self.pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(self.pasta.cleanup)
+        self.caminho = os.path.join(self.pasta.name, 'estradas.json')
+        self.h = s.Horario(fazer_zip(formas=[]))
+        self.padrao = self.h.viagens['t1'].padrao
+        m = mock.patch.object(s.Estradas, 'ESPERA', 0)
+        m.start()
+        self.addCleanup(m.stop)
+
+    def estradas(self, **k):
+        self.pedidos = []
+        return s.Estradas(self.caminho, lambda url, *_: self.pedidos.append(url) or resposta_osrm(url, **k))
+
+    def test_usa_guarda_e_nao_repete(self):
+        e = self.estradas()
+        r = s.Rotas(self.h, e)
+        self.assertEqual(r._peca(self.padrao, 0)[0], 'reta')
+        self.assertEqual(e.pedir(r.pares_em_falta()), 3)
+        self.assertEqual(len(self.pedidos), 1)
+        r = s.Rotas(self.h, e)
+        self.assertEqual([r._peca(self.padrao, k)[0] for k in range(3)], ['osrm'] * 3)
+        self.assertGreater(max(r.rota(self.padrao)[0].ys) - min(r.rota(self.padrao)[0].ys), 15)
+        e = self.estradas()                              # noutro arranque, vem tudo do disco
+        self.assertEqual((e.pedir(r.pares_em_falta()), self.pedidos), (0, []))
+
+    def test_desvio_absurdo_recusado(self):
+        for k in ({'fator': 5.0}, {'longe': 90.0}):
+            e = self.estradas(**k)
+            e.trocos = {}
+            e.pedir(s.Rotas(self.h, e).pares_em_falta())
+            self.assertEqual(s.Rotas(self.h, e)._peca(self.padrao, 0)[0], 'reta')
+
+    def test_reta_comprida_da_tub(self):
+        h = s.Horario(fazer_zip(formas=[('f', LAT, LON, 0), ('f', LAT, LON + 3 * PASSO, 1)]))
+        for fator, curva in ((1.1, True), (1.5, False)):
+            e = self.estradas(fator=fator)
+            e.trocos = {}
+            e.pedir(s.Rotas(h, e).trocos_compridos())
+            ys = s.Rotas(h, e).rota(h.viagens['t1'].padrao)[0].ys
+            self.assertEqual(max(ys) - min(ys) > 15, curva)
+
+    def test_desiste_apos_tres_falhas(self):
+        vezes = []
+
+        def falha(url, *_):
+            vezes.append(url)
+            raise urllib.error.URLError('sem rede')
+        e = s.Estradas(self.caminho, falha)
+        with mock.patch.object(s, 'registar'):
+            self.assertEqual(e.pedir(['0,0;1,1']), 0)
+        self.assertEqual(len(vezes), 3)
+
+
+class Movimento(unittest.TestCase):
+    def setUp(self):
+        self.h = s.Horario(fazer_zip())
+        self.rotas = s.Rotas(self.h, s.Estradas('/nao/existe.json'))
+        self.m, self.vivo = s.Movimento(), s.Vivo()
+
+    def leitura(self, metros, hora, desvio=0):
+        dados = feed(hora, veiculo('77', 't1', LAT + desvio / s.MY, LON + metros / s.MX, hora))
+        _, _, self.vivo.veiculos = s.ler_feed(dados)
+        self.vivo.hora_veiculos = hora
+        return self.m.calcular(self.h, self.rotas, 1, self.vivo, hora)[0]
+
+    def test_formula(self):
+        ritmo = 500 / 120
+        a = self.leitura(200, as_(12, 1))
+        self.assertAlmostEqual(a['vel'], .6 * ritmo, 1)
+        self.assertAlmostEqual(a['pos'], 200, delta=2)
+        b = self.leitura(500, as_(12, 1, 30))
+        self.assertAlmostEqual(b['vel'], .6 * 10 + .2 * ritmo, 1)
+        self.assertIs(self.leitura(500, as_(12, 1, 30)), b)
+        # Só mudam as previsões: a posição é a mesma leitura e a velocidade não pode cair.
+        self.vivo.hora_previsoes = as_(12, 1, 40)
+        self.assertEqual(self.m.calcular(self.h, self.rotas, 1, self.vivo, as_(12, 1, 40))[0]['vel'], b['vel'])
+        c = self.leitura(400, as_(12, 2))                # recuou: nunca dá velocidade negativa
+        self.assertGreaterEqual(c['vel'], 0)
+
+    def test_fora_da_rota(self):
+        self.assertNotIn('rota', self.leitura(500, as_(12, 1), desvio=1000))
+
+    def test_recomeca_com_novo_desenho(self):
+        self.leitura(200, as_(12, 1))
+        self.leitura(500, as_(12, 1, 30))
+        v = self.m.calcular(self.h, self.rotas, 2, self.vivo, as_(12, 1, 30))[0]['vel']
+        self.assertAlmostEqual(v, .6 * 500 / 120, 1)
+
+
+class AoVivo(unittest.TestCase):
+    def test_no_maximo_um_pedido_por_intervalo(self):
+        pedidos = []
+
+        def obter(url, *_):
+            pedidos.append(url)
+            if 'trip' in url:
+                raise urllib.error.URLError('x')
+            return feed(time.time(), veiculo('1', 't1', LAT, LON, time.time()), veiculo('2', 't1', 40.0, LON, time.time()))
+        v = s.Vivo(obter)
+        with mock.patch.object(s, 'registar'):
+            fios = [threading.Thread(target=v.atualizar) for _ in range(8)]
+            [f.start() for f in fios]
+            [f.join() for f in fios]
+        self.assertEqual(len(pedidos), 2)
+        self.assertEqual(len(v.veiculos), 1)             # um falhou, o outro ficou; fora de Braga não conta
+        self.assertIn('trip_updates', v.erros)
+        with mock.patch.object(s, 'INTERVALO', 1):       # o mínimo de 30 s não se contorna
+            v.atualizar()
+        self.assertEqual(len(pedidos), 2)
+
+
+class Site(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pasta = tempfile.TemporaryDirectory()
+        cls.gtfs = None
+
+        def obter(url, *_):
+            if url == s.URL_GTFS:
+                if cls.gtfs is None:
+                    raise urllib.error.URLError('x')
+                return cls.gtfs
+            if 'router' in url:
+                return resposta_osrm(url)
+            return feed(time.time())
+        cls.app = s.Pedido.app = s.App(obter, cls.pasta.name)
+        cls.srv = s.Servidor(('127.0.0.1', 0), s.Pedido)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        cls.pasta.cleanup()
+
+    def pedir(self, caminho, **cab):
+        r = urllib.request.Request(f'http://127.0.0.1:{self.srv.server_port}{caminho}', headers=cab)
+        try:
+            with urllib.request.urlopen(r, timeout=10) as x:
+                return x.status, dict(x.headers), x.read()
+        except urllib.error.HTTPError as e:
+            return e.code, dict(e.headers), e.read()
+
+    def test_tudo(self):
+        with mock.patch.object(s, 'registar'):
+            self.app.carregar()
+            codigo, _, corpo = self.pedir('/api/rede')
+            self.assertEqual(codigo, 503)
+            self.assertIn('não foi possível ligar', json.loads(corpo)['erro'])
+            type(self).gtfs = fazer_zip()
+            self.app.carregar()
+            type(self).gtfs = b'<html>'                  # um horário inválido não estraga o que existe
+            os.utime(os.path.join(self.pasta.name, 'tub.zip'), (0, 0))
+            self.app.carregar()
+        self.assertTrue(self.app.erro_horario)
+        for c in ('estado', 'rede', 'veiculos', 'malha', 'paragem/B', 'viagem/t1', 'linha/2'):
+            self.assertEqual(self.pedir('/api/' + c)[0], 200, c)
+        for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
+                  '/dados/tub.zip', '/vendor', '/%00'):
+            self.assertEqual(self.pedir(c)[0], 404, c)
+        rede = json.loads(self.pedir('/api/rede')[2])
+        self.assertEqual(rede['paragens'][0], ['A', 'Rua A', LAT, LON, ['2', '10'], ['LESTE']])
+        cab = self.pedir('/vendor/maplibre-gl.js', **{'Accept-Encoding': 'gzip'})[1]
+        self.assertEqual((cab['Content-Encoding'], cab['X-Content-Type-Options']), ('gzip', 'nosniff'))
+        self.assertIn('604800', cab['Cache-Control'])
+
+
+if __name__ == '__main__':
+    unittest.main()

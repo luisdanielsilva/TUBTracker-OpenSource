@@ -445,6 +445,894 @@ def _na_zona(v):
     return la is not None and lo is not None and LIMITES[0] <= la <= LIMITES[1] and LIMITES[2] <= lo <= LIMITES[3]
 
 
+# ------------------------------------------------------- previsões e passagens
+
+class Previsao:
+    """Horas previstas de uma viagem: horas[k] é None quando não há previsão para a paragem k."""
+    __slots__ = ('dia', 'base', 'horas', 'atrasos', 'proxima', 'saltadas', 'suprimida', 'viva')
+
+
+def dia_da_viagem(v, data, agora):
+    if data and re.fullmatch(r'\d{8}', data):
+        try:
+            return data_de(data)
+        except ValueError:
+            pass
+    hoje, meio = hoje_em(agora), (v.part[0] + v.cheg[-1]) / 2
+    return min((hoje, hoje - dt.timedelta(1)), key=lambda d: abs(inicio_dia(d) + meio - agora))
+
+
+def _evento(u, k):
+    """O acontecimento a usar numa paragem: na primeira conta a partida, nas outras a chegada."""
+    for nome in (('partida', 'chegada') if k == 0 else ('chegada', 'partida')):
+        e = u.get(nome)
+        if e and (e.get('hora') or 'atraso' in e):
+            return nome, e
+    return None, None
+
+
+def prever(v, p, agora):
+    r, n = Previsao(), len(v.paragens)
+    r.dia = dia_da_viagem(v, p['v'].get('data'), agora)
+    r.base = inicio_dia(r.dia)
+    r.suprimida = p['v'].get('estado') == 3
+    r.saltadas, r.proxima = set(), 0
+    por_seq, dados, k = {q: i for i, q in enumerate(v.seqs)}, {}, 0
+    for u in p['paragens']:
+        if 'seq' in u:
+            i = por_seq.get(u['seq'])
+        else:                                            # sem número de ordem: a próxima vez que a paragem aparece
+            i = next((j for j in range(k, n) if v.paragens[j] == u.get('paragem')), None)
+        if i is not None:
+            dados[i] = u
+            k = i + 1
+    atraso = None if dados else p.get('atraso')
+    r.proxima = min(dados) if dados else 0
+    r.horas, r.atrasos = [None] * n, [None] * n
+    for i in range(r.proxima, n):
+        u = dados.get(i)
+        if u:
+            estado = u.get('estado', 0)
+            if estado == 1:
+                r.saltadas.add(i)
+            elif estado == 2:
+                atraso = None
+            else:
+                nome, e = _evento(u, i)
+                if e and e.get('hora'):
+                    atraso = e['hora'] - r.base - (v.part[i] if nome == 'partida' else v.cheg[i])
+                elif e:
+                    atraso = e['atraso']
+        if atraso is not None:
+            r.atrasos[i] = atraso
+            r.horas[i] = r.base + (v.part[i] if i == 0 else v.cheg[i]) + atraso
+    r.viva = any(h is not None for h in r.horas)
+    return r
+
+
+def passagens(h, paragem, previsoes, agora, veiculos=None):
+    """As próximas passagens numa paragem, ao vivo quando se sabe e pelo horário no resto."""
+    saida, veiculos, feitas = [], veiculos or {}, {}
+    lista, hoje = h.passagens.get(paragem, []), hoje_em(agora)
+    for delta in (-1, 0, 1):
+        dia = hoje + dt.timedelta(delta)
+        base, ativos = inicio_dia(dia), h.ativos(dia)
+        a = bisect.bisect_left(lista, (agora - base - 3600,))
+        b = bisect.bisect_right(lista, (agora - base + 5400 + 900,))
+        for s, v, k in lista[a:b]:
+            r = None
+            if v.id in previsoes:
+                r = feitas.get(v.id) or feitas.setdefault(v.id, prever(v, previsoes[v.id], agora))
+                if r.dia != dia:
+                    r = None
+            if r is None and v.servico not in ativos:
+                continue
+            if r and k < r.proxima:
+                continue
+            suprimida = bool(r and (r.suprimida or k in r.saltadas))
+            prevista = None if suprimida or not r else r.horas[k]
+            hora = prevista if prevista is not None else base + s
+            if agora - 30 <= hora <= agora + 5400:
+                saida.append({'viagem': v.id, 'linha': v.linha, 'destino': v.destino, 'hora': hora, 'horario': base + s,
+                              'vivo': prevista is not None, 'suprimida': suprimida, 'veiculo': veiculos.get(v.id)})
+    saida.sort(key=lambda x: (x['hora'], x['viagem']))
+    return saida[:25]
+
+
+# --------------------------------------------------------- geometria das rotas
+
+def metros(la, lo):
+    return lo * MX, la * MY
+
+
+class Traco:
+    """Uma linha no chão, em metros, com a distância acumulada em cada ponto."""
+    __slots__ = ('xs', 'ys', 'ds')
+
+    def __init__(self, pontos):
+        self.xs, self.ys, self.ds = [], [], []
+        for x, y in pontos:
+            if self.xs:
+                d = math.hypot(x - self.xs[-1], y - self.ys[-1])
+                if d < .01:
+                    continue
+                self.ds.append(self.ds[-1] + d)
+            else:
+                self.ds.append(0.0)
+            self.xs.append(x)
+            self.ys.append(y)
+
+    @property
+    def comprimento(self):
+        return self.ds[-1] if self.ds else 0.0
+
+    def ponto(self, d):
+        d = min(max(d, 0.0), self.comprimento)
+        k = min(max(bisect.bisect_right(self.ds, d) - 1, 0), len(self.ds) - 1)
+        if k == len(self.ds) - 1:
+            return self.xs[k], self.ys[k]
+        f = (d - self.ds[k]) / (self.ds[k + 1] - self.ds[k])
+        return self.xs[k] + (self.xs[k + 1] - self.xs[k]) * f, self.ys[k] + (self.ys[k + 1] - self.ys[k]) * f
+
+    def corte(self, a, b):
+        """Os pontos entre duas distâncias."""
+        a, b = max(a, 0.0), min(b, self.comprimento)
+        if b <= a:
+            return [self.ponto(a)]
+        i, j = bisect.bisect_right(self.ds, a), bisect.bisect_left(self.ds, b)
+        return [self.ponto(a)] + list(zip(self.xs[i:j], self.ys[i:j])) + [self.ponto(b)]
+
+    def mais_perto(self, x, y, a=0.0, b=math.inf):
+        """(afastamento, distância ao longo da linha) do ponto mais próximo entre a e b."""
+        xs, ys, ds = self.xs, self.ys, self.ds
+        a, b = max(a, 0.0), min(b, self.comprimento)
+        if b < a or not xs:
+            return math.inf, a
+        px, py = self.ponto(a)
+        melhor, onde = (px - x) ** 2 + (py - y) ** 2, a
+        for k in range(max(bisect.bisect_right(ds, a) - 1, 0), len(xs) - 1):
+            if ds[k] > b:
+                break
+            ux, uy, d = xs[k + 1] - xs[k], ys[k + 1] - ys[k], ds[k + 1] - ds[k]
+            t = ((x - xs[k]) * ux + (y - ys[k]) * uy) / d
+            t = min(max(t, 0.0, a - ds[k]), d, b - ds[k])
+            q = (xs[k] + ux * t / d - x) ** 2 + (ys[k] + uy * t / d - y) ** 2
+            if q < melhor:
+                melhor, onde = q, ds[k] + t
+        return math.sqrt(melhor), onde
+
+    def lugares(self, x, y, raio=60.0, juntar=30.0):
+        """Todos os sítios onde a linha passa perto do ponto: [(distância ao longo, afastamento)]."""
+        xs, ys, ds, saida, n = self.xs, self.ys, self.ds, [], len(self.xs)
+        r2, fim_antes = raio * raio, True
+        for k in range(n - 1):
+            x0, y0, x1, y1 = xs[k], ys[k], xs[k + 1], ys[k + 1]
+            ux, uy, d = x1 - x0, y1 - y0, ds[k + 1] - ds[k]
+            t = ((x - x0) * ux + (y - y0) * uy) / d
+            inicio, fim = t <= 0, t >= d
+            # Preso a uma ponta só conta se o troço vizinho também se afasta a partir dela.
+            if (inicio and not fim_antes) or (fim and k < n - 2):
+                fim_antes = fim
+                continue
+            fim_antes = fim
+            t = min(max(t, 0.0), d)
+            q = (x0 + ux * t / d - x) ** 2 + (y0 + uy * t / d - y) ** 2
+            if q <= r2:
+                p, q = ds[k] + t, math.sqrt(q)
+                if saida and p - saida[-1][0] < juntar:
+                    if q < saida[-1][1]:
+                        saida[-1] = (p, q)
+                else:
+                    saida.append((p, q))
+        return saida
+
+
+def corresponder(traco, pontos):
+    """Escolhe, por ordem, o sítio de cada paragem na linha (None quando não encaixa)."""
+    parciais = [(0.0, None, None, None)]                 # custo, última distância, última paragem, cadeia de escolhas
+    for i, (x, y) in enumerate(pontos):
+        sitios, novos = traco.lugares(x, y) if len(traco.xs) > 1 else [], []
+        for custo, onde, ultima, cadeia in parciais:
+            novos.append((custo + 200.0, onde, ultima, (cadeia, None)))
+            for p, q in sitios:
+                if onde is None:
+                    novos.append((custo + q + .01 * p, p, i, (cadeia, p)))
+                elif p >= onde:
+                    reto = math.hypot(x - pontos[ultima][0], y - pontos[ultima][1])
+                    novos.append((custo + q + .05 * max(0.0, p - onde - 1.5 * reto), p, i, (cadeia, p)))
+        novos.sort(key=lambda s: s[0])
+        parciais, vistos = [], set()
+        for s in novos:                                  # as 12 melhores, sem repetir o mesmo estado
+            if (s[1], s[2]) not in vistos:
+                vistos.add((s[1], s[2]))
+                parciais.append(s)
+                if len(parciais) == 12:
+                    break
+    saida, cadeia = [], parciais[0][3]
+    while cadeia:
+        cadeia, p = cadeia
+        saida.append(p)
+    return saida[::-1]
+
+
+def codificar(pontos):
+    """Polilinha codificada (5 casas) a partir de pontos (lat, lon)."""
+    s, la0, lo0 = [], 0, 0
+    for la, lo in pontos:
+        la, lo = round(la * 1e5), round(lo * 1e5)
+        for v in (la - la0, lo - lo0):
+            v = ~(v << 1) if v < 0 else v << 1
+            while v >= 32:
+                s.append(chr((32 | (v & 31)) + 63))
+                v >>= 5
+            s.append(chr(v + 63))
+        la0, lo0 = la, lo
+    return ''.join(s)
+
+
+def descodificar(s):
+    saida, i, la, lo = [], 0, 0, 0
+    while i < len(s):
+        par = []
+        for _ in (0, 1):
+            v = desvio = 0
+            while True:
+                b = ord(s[i]) - 63
+                i += 1
+                v |= (b & 31) << desvio
+                desvio += 5
+                if b < 32:
+                    break
+            par.append(~(v >> 1) if v & 1 else v >> 1)
+        la, lo = la + par[0], lo + par[1]
+        saida.append((la / 1e5, lo / 1e5))
+    return saida
+
+
+def codificar_metros(pontos):
+    return codificar([(y / MY, x / MX) for x, y in pontos])
+
+
+def simplificar(pontos, tolerancia):
+    """Douglas-Peucker."""
+    if len(pontos) < 3:
+        return pontos
+    ficam, pilha = {0, len(pontos) - 1}, [(0, len(pontos) - 1)]
+    while pilha:
+        a, b = pilha.pop()
+        (x0, y0), (x1, y1) = pontos[a], pontos[b]
+        ux, uy = x1 - x0, y1 - y0
+        c2, pior, onde = ux * ux + uy * uy, tolerancia, None
+        for k in range(a + 1, b):
+            x, y = pontos[k]
+            t = min(max(((x - x0) * ux + (y - y0) * uy) / c2, 0), 1) if c2 else 0
+            d = math.hypot(x0 + ux * t - x, y0 + uy * t - y)
+            if d > pior:
+                pior, onde = d, k
+        if onde is not None:
+            ficam.add(onde)
+            pilha += [(a, onde), (onde, b)]
+    return [pontos[k] for k in sorted(ficam)]
+
+
+# ---------------------------------------------------------------- estradas (OSRM)
+
+def chave_troco(a, b):
+    """a e b são (lat, lon); o OSRM quer longitude primeiro."""
+    return f'{a[1]:.5f},{a[0]:.5f};{b[1]:.5f},{b[0]:.5f}'
+
+
+class Estradas:
+    """Troços de estrada pedidos ao OSRM, cada um uma única vez e guardado para sempre."""
+    LOTE, ESPERA = 40, 1.5
+
+    def __init__(self, caminho, obter=obter):
+        self.caminho, self.obter, self.ultimo = caminho, obter, None
+        try:
+            with open(caminho, encoding='utf-8') as f:
+                self.trocos = json.load(f)
+            if not isinstance(self.trocos, dict):
+                raise ValueError('formato inesperado')
+        except FileNotFoundError:
+            self.trocos = {}
+        except ValueError as e:
+            registar('estradas.json ilegível, começa de novo:', repr(e))
+            self.trocos = {}
+
+    def pedir(self, chaves):
+        """Pede os troços que faltam. Devolve quantos guardou; desiste após 3 falhas seguidas."""
+        fila = [k for k in dict.fromkeys(chaves) if k not in self.trocos]
+        lotes, falhas, novos = [fila[i:i + self.LOTE] for i in range(0, len(fila), self.LOTE)], 0, 0
+        while lotes and falhas < 3 and URL_OSRM:
+            lote = lotes.pop(0)
+            if self.ultimo is not None:
+                time.sleep(max(0.0, self.ultimo + self.ESPERA - time.monotonic()))
+            try:
+                resposta = self._perguntar(lote)
+            except Exception as e:
+                falhas += 1
+                lotes.insert(0, lote)
+                registar('OSRM falhou:', repr(e))
+                continue
+            finally:
+                self.ultimo = time.monotonic()
+            falhas = 0
+            if resposta is None:                         # sem caminho: descobre qual dos troços é o culpado
+                if len(lote) > 1:
+                    lotes[:0] = [lote[:len(lote) // 2], lote[len(lote) // 2:]]
+                    continue
+                resposta = [[0, 9999, '']]
+            self.trocos.update(zip(lote, resposta))
+            novos += len(lote)
+            gravar(self.caminho, json.dumps(self.trocos, separators=(',', ':')).encode())
+        return novos
+
+    def _perguntar(self, lote):
+        url = f'{URL_OSRM}/route/v1/driving/{";".join(lote)}?overview=false&steps=true&geometries=geojson&continue_straight=false'
+        try:
+            r = json.loads(self.obter(url, 30_000_000))
+        except urllib.error.HTTPError as e:
+            if e.code != 400:
+                raise
+            r = json.loads(e.read(100_000))
+        if r.get('code') in ('NoRoute', 'NoSegment'):
+            return None
+        if r.get('code') != 'Ok':
+            raise ValueError(f'resposta {r.get("code")}')
+        pernas, marcos, saida = r['routes'][0]['legs'], r['waypoints'], []
+        if len(pernas) != 2 * len(lote) - 1 or len(marcos) != 2 * len(lote):
+            raise ValueError('resposta incompleta')
+        for k in range(len(lote)):
+            pontos = []
+            for passo in pernas[2 * k]['steps']:
+                for lo, la in passo['geometry']['coordinates']:
+                    if not pontos or pontos[-1] != (la, lo):
+                        pontos.append((la, lo))
+            longe = max(marcos[2 * k]['distance'], marcos[2 * k + 1]['distance'])
+            saida.append([round(pernas[2 * k]['distance'], 1), round(longe, 1), codificar(pontos)])
+        return saida
+
+    def caminho_entre(self, a, b, maximo, afastamento, aparar=True):
+        """Pontos em metros, ou None se não há resposta ou se é um desvio de carro sem sentido."""
+        t = self.trocos.get(chave_troco(a, b))
+        if not t or not t[2]:
+            return None
+        (x0, y0), (x1, y1) = metros(*a), metros(*b)
+        reto = math.hypot(x1 - x0, y1 - y0)
+        if t[1] > afastamento or not .85 * reto - 10 <= t[0] <= maximo * reto + 20:
+            return None
+        pontos = [metros(*p) for p in descodificar(t[2])]
+        if not aparar:                                   # entre paragens, as pontas são o próprio percurso na estrada
+            return pontos
+        return [p for p in pontos if math.hypot(p[0] - x0, p[1] - y0) > 8 and math.hypot(p[0] - x1, p[1] - y1) > 8]
+
+
+# ------------------------------------------------------------- rotas dos autocarros
+
+class Rotas:
+    """O percurso de cada padrão (forma + lista de paragens), corrigido onde a TUB falha."""
+
+    def __init__(self, horario, estradas):
+        self.h, self.estradas = horario, estradas
+        self.trinco, self.feitas = threading.Lock(), {}
+        self.padroes = list(dict.fromkeys(v.padrao for v in horario.viagens.values()))
+        usadas = {f for f, _ in self.padroes}
+        self.tracos = {i: self._afinar(p) for i, p in horario.formas.items() if i in usadas}
+        self.sitios, self.pares = {}, defaultdict(list)
+        vazio = Traco([])
+        for n, padrao in enumerate(self.padroes):
+            forma, paragens = padrao
+            traco = self.tracos.get(forma, vazio)
+            sitios = self.sitios[padrao] = corresponder(traco, [self._m(s) for s in paragens])
+            for k in range(len(paragens) - 1):
+                a, b = sitios[k], sitios[k + 1]
+                if a is not None and b is not None and self._serve(paragens[k], paragens[k + 1], b - a):
+                    self.pares[paragens[k], paragens[k + 1]].append((b - a, forma, a, b))
+            if n % 20 == 0:
+                time.sleep(.002)                         # deixa respirar os pedidos do site
+        self.pares = {k: sorted(set(x))[len(set(x)) // 2] for k, x in self.pares.items()}
+        self.reconstruidos = [p for p in self.padroes if self.sitios[p].count(None) >= 2]
+
+    def _coord(self, s):
+        return self.h.paragens[s][1:]
+
+    def _m(self, s):
+        return metros(*self._coord(s))
+
+    def _reto(self, a, b):
+        (x0, y0), (x1, y1) = self._m(a), self._m(b)
+        return math.hypot(x1 - x0, y1 - y0)
+
+    def _serve(self, a, b, comprimento):
+        r = self._reto(a, b)
+        return .9 * r - 60 <= comprimento <= 3 * r + 500
+
+    def _afinar(self, pontos):
+        """Troca as retas compridas da forma da TUB pela estrada verdadeira, se o OSRM a souber."""
+        saida = []
+        for k, p in enumerate(pontos):
+            if k and _reta(pontos[k - 1], p) > 150:
+                saida += self.estradas.caminho_entre(pontos[k - 1], p, 1.2, 25) or []
+            saida.append(metros(*p))
+        return Traco(saida)
+
+    def trocos_compridos(self):
+        usadas = {f for f, _ in self.padroes}
+        return [chave_troco(a, b) for i, p in self.h.formas.items() if i in usadas for a, b in zip(p, p[1:]) if _reta(a, b) > 150]
+
+    def _peca(self, padrao, k):
+        """(origem, pontos) do bocado entre a paragem k e a seguinte."""
+        forma, paragens = padrao
+        a, b = self.sitios[padrao][k:k + 2]
+        s, t = paragens[k], paragens[k + 1]
+        if a is not None and b is not None and self._serve(s, t, b - a):
+            return 'propria', self.tracos[forma].corte(a, b)
+        if (s, t) in self.pares:
+            _, outra, a, b = self.pares[s, t]
+            return 'outra', self.tracos[outra].corte(a, b)
+        pontos = self.estradas.caminho_entre(self._coord(s), self._coord(t), 3.5, 60, aparar=False)
+        if pontos:
+            return 'osrm', pontos
+        return 'reta', [self._m(s), self._m(t)]
+
+    def pares_em_falta(self):
+        falta = {}
+        for p in self.reconstruidos:
+            for k in range(len(p[1]) - 1):
+                if self._peca(p, k)[0] in ('osrm', 'reta'):
+                    falta[chave_troco(self._coord(p[1][k]), self._coord(p[1][k + 1]))] = (p[1][k], p[1][k + 1])
+        return falta
+
+    def rota(self, padrao):
+        """(traço, distância de cada paragem ao longo dele)"""
+        r = self.feitas.get(padrao)
+        if r is None:
+            r = self._construir(padrao)
+            with self.trinco:
+                r = self.feitas.setdefault(padrao, r)
+        return r
+
+    def _construir(self, padrao):
+        forma, paragens = padrao
+        sitios = self.sitios[padrao]
+        if sitios.count(None) < 2 and len(self.tracos.get(forma, Traco([])).xs) > 1:
+            return self.tracos[forma], _preencher(sitios, self.tracos[forma].comprimento)
+        pontos, marcas = [], [0]
+        for k in range(len(paragens) - 1):
+            peca = self._peca(padrao, k)[1]
+            if pontos:                                   # evita dobras onde duas peças se encontram
+                x, y = pontos[-1]
+                corta = next((j for j, p in enumerate(peca) if math.hypot(p[0] - x, p[1] - y) > 8), len(peca))
+                peca = peca[corta:]
+            pontos += peca
+            marcas.append(max(len(pontos) - 1, 0))
+        # A distância é somada aqui para as marcas baterem certo com os pontos que o traço junta.
+        acumulado, d = [0.0], 0.0
+        for p, q in zip(pontos, pontos[1:]):
+            d += math.hypot(q[0] - p[0], q[1] - p[1])
+            acumulado.append(d)
+        traco = Traco(pontos)
+        return traco, [min(acumulado[m], traco.comprimento) for m in marcas]
+
+
+def _reta(a, b):
+    return math.hypot((a[0] - b[0]) * MY, (a[1] - b[1]) * MX)
+
+
+def _preencher(sitios, fim):
+    s = list(sitios)
+    for k, x in enumerate(s):
+        if x is None:
+            antes = s[k - 1] if k else 0.0
+            depois = next((y for y in s[k + 1:] if y is not None), fim)
+            s[k] = 0.0 if not k else (antes + depois) / 2 if k < len(s) - 1 else fim
+    return s
+
+
+def desenhar_malha(rotas):
+    """Todas as ruas com autocarros, sem repetir as que têm várias linhas."""
+    PASSO, CELA = 10.0, 14.0
+    grelha, saida = defaultdict(list), []
+    tracos = {id(t): t for t in (rotas.rota(p)[0] for p in rotas.padroes)}
+    for t in sorted(tracos.values(), key=lambda t: -t.comprimento):
+        n = int(t.comprimento // PASSO) + 1
+        espera, corrida, antes, k = [], [], None, 0
+        for i in range(n + 1):
+            d = min(i * PASSO, t.comprimento)
+            while k < len(t.ds) - 2 and t.ds[k + 1] < d:
+                k += 1
+            if len(t.ds) < 2:
+                break
+            c = t.ds[k + 1] - t.ds[k]
+            ux, uy = (t.xs[k + 1] - t.xs[k]) / c, (t.ys[k + 1] - t.ys[k]) / c
+            x, y = t.xs[k] + ux * (d - t.ds[k]), t.ys[k] + uy * (d - t.ds[k])
+            cx, cy = int(x // CELA), int(y // CELA)
+            repetido = any((x - q[0]) ** 2 + (y - q[1]) ** 2 < 150 and abs(ux * q[2] + uy * q[3]) > .8
+                           for gx in (cx - 1, cx, cx + 1) for gy in (cy - 1, cy, cy + 1) for q in grelha.get((gx, gy), ()))
+            if not repetido:
+                if not corrida and antes:
+                    corrida.append(antes)
+                # os vértices verdadeiros da linha, para as curvas não ficarem cortadas
+                if corrida:
+                    j = bisect.bisect_right(t.ds, d - PASSO)
+                    while j < len(t.ds) and t.ds[j] < d:
+                        corrida.append((t.xs[j], t.ys[j]))
+                        j += 1
+                corrida.append((x, y))
+                espera.append(((cx, cy), (x, y, ux, uy)))
+                if len(espera) > 5:                      # só conta como repetida quando a própria linha volta mais tarde
+                    cela, q = espera.pop(0)
+                    grelha[cela].append(q)
+            elif corrida:
+                corrida.append((x, y))
+                saida.append(corrida)
+                corrida = []
+            antes = (x, y)
+        if corrida:
+            saida.append(corrida)
+        for cela, q in espera:
+            grelha[cela].append(q)
+        time.sleep(.001)
+    return [codificar_metros(simplificar(c, 2.5)) for c in saida if len(c) > 3]
+
+
+# ------------------------------------------------------ movimento entre leituras
+
+class Movimento:
+    """Onde está cada autocarro na sua rota e a que velocidade deve andar até à próxima leitura."""
+
+    def __init__(self):
+        self.trinco = threading.Lock()
+        self.chave, self.memoria, self.feito = None, {}, None
+
+    def calcular(self, h, rotas, desenho, vivo, agora):
+        with self.trinco:                                # uma vez por leitura, partilhado por todos os pedidos
+            geral = (h.versao, desenho)
+            if self.chave != geral:
+                self.chave, self.memoria, self.feito = geral, {}, None
+            posicoes, previsoes = vivo.posicoes(agora), vivo.previsoes_validas(agora)
+            marca = (vivo.hora_veiculos, vivo.hora_previsoes, len(posicoes), len(previsoes))
+            if self.feito and self.feito[0] == marca:
+                return self.feito[1]
+            saida, memoria = [], {}
+            for x in posicoes:
+                v = h.viagens.get(x.get('v', {}).get('viagem'))
+                if v is None:
+                    continue
+                c = x.get('c', {})
+                quem = c.get('nome') or c.get('id') or x['entidade']
+                prev = prever(v, previsoes[v.id], agora) if v.id in previsoes else None
+                if prev:
+                    proxima = prev.proxima
+                else:
+                    proxima = next((k for k, q in enumerate(v.seqs) if q >= x['seq']), None) if 'seq' in x else None
+                hora = x.get('hora') or vivo.hora_veiculos
+                la, lo = x['p']['lat'], x['p']['lon']
+                antes = self.memoria.get(quem)
+                if antes and antes['viagem'] == v.id and hora <= antes['hora']:
+                    m = antes                            # a mesma leitura nunca conta duas vezes
+                else:
+                    m = self._ler(v, rotas, la, lo, hora, proxima, antes)
+                memoria[quem] = m
+                atraso = next((a for a in prev.atrasos[proxima:] if a is not None), None) if prev else None
+                saida.append({'id': quem, 'viagem': v.id, 'linha': v.linha, 'destino': v.destino, 'lat': m['lat'], 'lon': m['lon'],
+                              'hora': m['hora'], 'atraso': atraso, **m['rota']})
+            for quem, m in self.memoria.items():         # um autocarro que falhe uma leitura não perde a memória
+                if quem not in memoria and vivo.hora_veiculos - m['hora'] < 180:
+                    memoria[quem] = m
+            self.memoria = memoria
+            saida.sort(key=lambda x: x['id'])
+            self.feito = (marca, saida)
+            return saida
+
+    def _ler(self, v, rotas, la, lo, hora, proxima, antes):
+        m = {'viagem': v.id, 'hora': hora, 'lat': round(la, 6), 'lon': round(lo, 6), 'pos': None, 'rota': {}}
+        traco, sitios = rotas.rota(v.padrao)
+        x, y = metros(la, lo)
+        passou = hora - antes['hora'] if antes and antes['viagem'] == v.id and antes['pos'] is not None else None
+        if passou is not None and passou < 180:
+            longe, pos = traco.mais_perto(x, y, antes['pos'] - 60, antes['pos'] + 20 * passou + 300)
+        else:
+            passou = None
+            if proxima is not None:
+                longe, pos = traco.mais_perto(x, y, sitios[max(proxima - 1, 0)] - 200, sitios[proxima] + 200)
+            else:
+                longe = math.inf
+        if longe > 50:
+            longe, pos = traco.mais_perto(x, y)
+        if longe > 50:
+            return m
+        ritmo = 0.0
+        if proxima:
+            tempo = max(20, v.cheg[proxima] - v.part[proxima - 1])
+            ritmo = min(12.0, max(0.0, sitios[proxima] - sitios[proxima - 1]) / tempo)
+        if passou:
+            recente = min(max((pos - antes['pos']) / passou, 0.0), 14.0)
+            vel = .6 * recente + .2 * ritmo
+        else:
+            vel = .6 * ritmo
+        # A posição é medida sobre os pontos já arredondados, os mesmos que o browser vai receber.
+        def certos(pontos):
+            return [metros(*p) for p in descodificar(codificar_metros(pontos))]
+        atras, frente = traco.corte(pos - 700, pos), traco.corte(pos, pos + 90 * vel + 60)
+        medida = Traco(certos(atras)).comprimento
+        m['pos'] = pos
+        m['rota'] = {'rota': codificar_metros(atras + frente[1:]), 'pos': round(medida, 1), 'vel': round(vel, 2)}
+        return m
+
+
+# ----------------------------------------------------------------- a aplicação
+
+class SemHorario(Exception):
+    pass
+
+
+class App:
+    def __init__(self, obter=obter, dados=None):
+        self.obter, self.dados = obter, dados or DADOS
+        self.horario = self.rotas = None
+        self.desenho = 0
+        self.erro_horario = None
+        self.vivo, self.movimento = Vivo(obter), Movimento()
+        self.estradas = Estradas(os.path.join(self.dados, 'estradas.json'), obter)
+        self.trinco, self.guardado = threading.Lock(), {}
+
+    # --- horário e percursos, em segundo plano
+
+    def carregar(self):
+        """Usa o horário guardado e descarrega um novo se faltar ou tiver mais de 20 horas."""
+        zip_ = os.path.join(self.dados, 'tub.zip')
+        if self.horario is None and os.path.exists(zip_):
+            try:
+                with open(zip_, 'rb') as f:
+                    self._usar(Horario(f.read()))
+            except Exception as e:
+                self.erro_horario = explicar(e)
+                registar('horário guardado ilegível:', repr(e))
+        if self.horario and time.time() - os.path.getmtime(zip_) < 20 * 3600:
+            return
+        try:
+            conteudo = self.obter(URL_GTFS, 60_000_000)
+            novo = self.horario
+            if novo is None or hashlib.sha256(conteudo).hexdigest()[:12] != novo.versao:
+                novo = Horario(conteudo)                 # só troca se for válido do princípio ao fim
+            gravar(zip_, conteudo)
+            self.erro_horario = None
+            if novo is not self.horario:
+                self._usar(novo)
+        except Exception as e:
+            self.erro_horario = explicar(e)
+            registar('horário falhou:', repr(e))
+
+    def _usar(self, horario):
+        rotas = Rotas(horario, self.estradas)
+        with self.trinco:
+            self.horario, self.rotas, self.guardado = horario, rotas, {}
+            self.desenho += 1
+        registar(f'horário {horario.versao}: {len(horario.linhas)} linhas, {len(horario.viagens)} viagens, '
+                 f'{len(rotas.padroes)} padrões, {len(rotas.reconstruidos)} reconstruídos')
+
+    def completar_estradas(self):
+        """Pede ao OSRM o que falta: primeiro pares de paragens, depois retas compridas."""
+        for nome, falta in (('pares de paragens', lambda r: r.pares_em_falta()), ('retas compridas', lambda r: r.trocos_compridos()),
+                            ('pares de paragens', lambda r: r.pares_em_falta())):
+            novos = self.estradas.pedir(falta(self.rotas))
+            if novos:
+                registar(f'estradas: {novos} {nome} guardados')
+                self._usar(self.horario)
+        self.api_malha()
+
+    def fundo(self):
+        while True:
+            try:
+                self.carregar()
+                if self.horario:
+                    self.completar_estradas()
+            except Exception:
+                registar(traceback.format_exc())
+            time.sleep(6 * 3600 if self.horario else 60)
+
+    # --- respostas
+
+    def _tudo(self):
+        with self.trinco:
+            if self.horario is None:
+                raise SemHorario()
+            return self.horario, self.rotas, self.desenho
+
+    def _guardar(self, nome, fazer):
+        """Respostas grandes que só mudam com o horário ou com as rotas."""
+        h, rotas, desenho = self._tudo()
+        guardado = self.guardado
+        if nome not in guardado:
+            guardado[nome] = json.dumps(fazer(h, rotas), ensure_ascii=False, separators=(',', ':')).encode()
+        return guardado[nome]
+
+    def api_estado(self):
+        h, agora = self.horario, time.time()
+        return {'horario': h is not None, 'erro_horario': self.erro_horario, 'valido_ate': h and h.valido_ate and h.valido_ate.isoformat(),
+                'feed_veiculos': self.vivo.hora_veiculos, 'feed_previsoes': self.vivo.hora_previsoes,
+                'veiculos': len(self.vivo.posicoes(agora)), 'agora': int(agora)}
+
+    def api_rede(self):
+        return self._guardar('rede', lambda h, _: {
+            'versao': h.versao, 'linhas': [[i, n, l] for i, (n, l) in h.linhas.items()],
+            'paragens': [[i, n, la, lo, h.linhas_paragem[i], h.destinos_paragem[i]] for i, (n, la, lo) in h.paragens.items()]})
+
+    def api_malha(self):
+        return self._guardar('malha', lambda _, rotas: {'linhas': desenhar_malha(rotas)})
+
+    def _veiculos(self, agora):
+        h, rotas, desenho = self._tudo()
+        self.vivo.atualizar()
+        return h, desenho, self.movimento.calcular(h, rotas, desenho, self.vivo, agora)
+
+    def api_veiculos(self):
+        self._tudo()
+        self.vivo.atualizar()
+        agora = time.time()
+        h, desenho, lista = self._veiculos(agora)
+        return {'agora': round(agora, 1), 'feed': self.vivo.hora_veiculos, 'ao_vivo': agora - self.vivo.hora_veiculos < VALIDADE_PREVISOES,
+                'versao': h.versao, 'desenho': desenho, 'veiculos': lista}
+
+    def api_paragem(self, i):
+        h = self._tudo()[0]
+        if i not in h.paragens:
+            return None
+        self.vivo.atualizar()
+        agora = time.time()
+        previsoes = self.vivo.previsoes_validas(agora)
+        carros = {x['viagem']: x['id'] for x in self._veiculos(agora)[2]}
+        return {'agora': int(agora), 'ao_vivo': agora - self.vivo.hora_previsoes < VALIDADE_PREVISOES,
+                'passagens': passagens(h, i, previsoes, int(agora), carros)}
+
+    def api_viagem(self, i):
+        h, rotas, _ = self._tudo()
+        v = h.viagens.get(i)
+        if v is None:
+            return None
+        self.vivo.atualizar()
+        agora = time.time()
+        p = self.vivo.previsoes_validas(agora).get(i)
+        r = prever(v, p, agora) if p else None
+        base = r.base if r else inicio_dia(dia_da_viagem(v, None, agora))
+        return {'linha': v.linha, 'destino': v.destino, 'vivo': bool(r and r.viva and not r.suprimida), 'suprimida': bool(r and r.suprimida),
+                'agora': int(agora), 'tracado': _tracado(rotas, v),
+                'paragens': [{'id': s, 'horario': base + (v.cheg[k] if k else v.part[k]), 'hora': r.horas[k] if r else None,
+                              'passou': bool(r and k < r.proxima), 'saltada': bool(r and k in r.saltadas)} for k, s in enumerate(v.paragens)]}
+
+    def api_linha(self, i):
+        h, rotas, _ = self._tudo()
+        if i not in h.linhas:
+            return None
+        ativos, destinos = h.ativos(hoje_em(time.time())), defaultdict(list)
+        for v in h.por_linha[i]:
+            destinos[v.destino].append(v)
+        saida = []
+        for destino, viagens in destinos.items():
+            vezes = Counter(v.padrao for v in viagens)
+            v = max(viagens, key=lambda v: (len(v.paragens), vezes[v.padrao]))
+            saida.append({'destino': destino, 'hoje': sum(x.servico in ativos for x in viagens), 'tracado': _tracado(rotas, v), 'paragens': list(v.paragens)})
+        saida.sort(key=lambda s: (-s['hoje'], -len(s['paragens']), s['destino']))
+        return {'sentidos': saida}
+
+
+def _tracado(rotas, v):
+    t = rotas.rota(v.padrao)[0]
+    return codificar_metros(simplificar(list(zip(t.xs, t.ys)), .5))
+
+
+# ----------------------------------------------------------------- servidor HTTP
+
+mimetypes.add_type('application/manifest+json', '.webmanifest')
+mimetypes.add_type('text/javascript', '.js')
+mimetypes.add_type('font/woff2', '.woff2')
+
+
+class Pedido(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    server_version, sys_version = 'autocarros', ''
+    timeout = 30
+    app = None
+    ficheiros = {}                                       # {caminho: (alteração, comprimido)}
+
+    def do_GET(self):
+        try:
+            caminho = unquote(urlsplit(self.path).path)
+            if caminho == '/api' or caminho.startswith('/api/'):
+                self._api(caminho[5:])
+            else:
+                self._ficheiro(caminho)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        except Exception:
+            registar('erro em', repr(self.path[:200]), traceback.format_exc())
+            try:
+                self._json(500, {'erro': 'Erro interno do servidor.'})
+            except OSError:
+                self.close_connection = True
+
+    do_HEAD = do_GET
+
+    def _api(self, caminho):
+        nome, _, i = caminho.partition('/')
+        com_id = nome in ('paragem', 'viagem', 'linha')
+        if nome not in ('estado', 'rede', 'veiculos', 'malha', 'paragem', 'viagem', 'linha') or com_id != bool(i):
+            return self._json(404, {'erro': 'Endereço desconhecido.'})
+        try:
+            funcao = getattr(self.app, 'api_' + nome)
+            r = funcao(i) if com_id else funcao()
+        except SemHorario:
+            motivo = self.app.erro_horario
+            return self._json(503, {'erro': 'O horário da TUB ainda não está disponível' + (f': {motivo}.' if motivo else '. Está a ser carregado.')})
+        if r is None:
+            return self._json(404, {'erro': 'Não encontrado.'})
+        self._json(200, r, 'public, max-age=600' if nome in ('rede', 'malha') else 'no-store')
+
+    def _json(self, codigo, corpo, cache='no-store'):
+        if not isinstance(corpo, bytes):
+            corpo = json.dumps(corpo, ensure_ascii=False, separators=(',', ':')).encode()
+        self._enviar(codigo, corpo, 'application/json; charset=utf-8', cache)
+
+    def _ficheiro(self, caminho):
+        real = os.path.realpath(os.path.join(PUBLICO, caminho.lstrip('/') or 'index.html')) if '\0' not in caminho else ''
+        if not real.startswith(os.path.realpath(PUBLICO) + os.sep) or not os.path.isfile(real):
+            return self._enviar(404, 'Não encontrado.'.encode(), 'text/plain; charset=utf-8', 'no-store')
+        tipo = mimetypes.guess_type(real)[0] or 'application/octet-stream'
+        if tipo.startswith('text/') or tipo.endswith(('json', 'javascript')):
+            tipo += '; charset=utf-8'
+        cache = 'public, max-age=604800' if real.startswith(os.path.join(os.path.realpath(PUBLICO), 'vendor') + os.sep) else 'no-cache'
+        with open(real, 'rb') as f:
+            corpo = f.read()
+        marca, pronto = os.stat(real).st_mtime_ns, None
+        if not tipo.startswith(('image/png', 'font/')):
+            pronto = self.ficheiros.get(real)
+            if not pronto or pronto[0] != marca:
+                pronto = self.ficheiros[real] = (marca, gzip.compress(corpo, 6))
+        self._enviar(200, corpo, tipo, cache, pronto and pronto[1], compressivel=pronto is not None)
+
+    def _enviar(self, codigo, corpo, tipo, cache, comprimido=None, compressivel=True):
+        gz = compressivel and len(corpo) > 1000 and 'gzip' in self.headers.get('Accept-Encoding', '')
+        if gz:
+            corpo = comprimido or gzip.compress(corpo, 5)
+        self.send_response(codigo)
+        self.send_header('Content-Type', tipo)
+        self.send_header('Content-Length', str(len(corpo)))
+        self.send_header('Cache-Control', cache)
+        if compressivel:
+            self.send_header('Vary', 'Accept-Encoding')
+        if gz:
+            self.send_header('Content-Encoding', 'gzip')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'strict-origin-when-cross-origin')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(corpo)
+
+    def log_message(self, *a):
+        pass
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            registar(traceback.format_exc())
+
+
+def servir():
+    app = Pedido.app = App()
+    threading.Thread(target=app.fundo, daemon=True).start()
+    with Servidor((HOST, PORT), Pedido) as s:
+        registar(f'a servir em http://{HOST}:{PORT}')
+        try:
+            s.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
 # ------------------------------------------------------------------- verificação
 
 def verificar():
@@ -483,3 +1371,4 @@ def verificar():
 if __name__ == '__main__':
     if '--verificar' in sys.argv:
         sys.exit(verificar())
+    servir()
