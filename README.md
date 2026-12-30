@@ -31,3 +31,9 @@ Speeds are those of buses, stops included. They are not car speeds.
 ## Data
 
 Timetable and positions: TUB. Map: OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Road shapes: OSRM.
+
+If you run your own copy, please keep the limits in `servidor.py`: TUB's feeds at most once every 30 seconds, and OSRM one request at a time.
+
+## Licence
+
+The code is under the MIT licence (`LICENSE`). It does not cover TUB's data, the map data, or the libraries and fonts in `public/vendor/`, which keep their own licences.
