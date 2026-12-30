@@ -1,8 +1,8 @@
 html:has(.pagina), .pagina { height:auto; overflow:auto; overflow-x:hidden; }
-.pagina { background:var(--fundo); --fundo:#eceff3; --cartao:#fff; --grelha:#dfe4ec; --perde:#c2571a; --ganha:#2459b8; }
-@media (prefers-color-scheme:dark) { .pagina { --fundo:#121926; --cartao:#171f2f; --grelha:#2d3951; --perde:#d9703a; --ganha:#5b8def; } }
+.pagina { background:var(--fundo); --fundo:#eceff3; --cartao:#fff; --grelha:#dfe4ec; --perde:#c62828; --ganha:#0a8f6a; }
+@media (prefers-color-scheme:dark) { .pagina { --fundo:#121926; --cartao:#171f2f; --grelha:#2d3951; --perde:#e5534b; --ganha:#3bb47f; } }
 .cimo, .pagina main { max-width:1080px; margin:0 auto; padding:16px; }
-.cimo { padding-bottom:0; } .cimo #aviso { margin:10px 0 0; } .cimo .nota { max-width:70ch; }
+.cimo { padding-bottom:0; } .cimo #aviso { margin:10px 0 0; }
 .pagina section { background:var(--cartao); border-radius:18px; padding:18px; margin-bottom:16px; }
 .filtros { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin:12px 0; }
 .filtros label { display:grid; gap:3px; font-size:14px; color:var(--suave); min-width:0; }
@@ -10,16 +10,16 @@ html:has(.pagina), .pagina { height:auto; overflow:auto; overflow-x:hidden; }
 .filtros input, .filtros select { height:42px; padding:0 10px; border:1.5px solid var(--linha); border-radius:10px; background:var(--toque); color:var(--texto); font-size:16px; width:100%; min-width:0; }
 #d-antes, #d-depois { min-width:42px; font-size:22px; line-height:1; } .botao:disabled { opacity:.4; cursor:default; }
 .separadores { display:flex; gap:6px; flex-wrap:wrap; }
-.frase { font-size:19px; margin:14px 0; max-width:60ch; } .frase b { font-weight:600; }
+.frase { font-size:19px; margin:14px 0; } .frase b { font-weight:600; }
 .graficos { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap:18px; }
 figure { margin:0; min-width:0; } figcaption { font-weight:600; font-size:15px; margin-bottom:4px; }
 figure svg { display:block; width:100%; height:auto; fill:revert; stroke:none; overflow:visible; }
 figure text { fill:var(--suave); font:12px Barlow, sans-serif; }
 .grelha { stroke:var(--grelha); stroke-width:1; } .zero { stroke:var(--suave); stroke-width:1; }
-.barra { fill:var(--azul); } .barra.fraca { opacity:.4; } .alvo { fill:transparent; } .alvo:focus-visible { outline:2px solid var(--azul); outline-offset:-2px; }
+.barra, .marca { fill:var(--suave); } .barra.tarde, .marca.tarde { fill:var(--perde); } .barra.cedo, .marca.cedo { fill:var(--ganha); } .barra.fraca { opacity:.4; } .alvo { fill:transparent; } .alvo:focus-visible { outline:2px solid var(--azul); outline-offset:-2px; }
 .alvo:hover + .barra, .alvo:focus + .barra { filter:brightness(1.2); } .escolhida { stroke:var(--texto); stroke-width:2; }
-.traco { fill:none; stroke:var(--azul); stroke-width:2; } .marca { fill:var(--azul); stroke:var(--cartao); stroke-width:2; }
-#dica { position:fixed; z-index:9; pointer-events:none; background:#14213a; color:#fff; padding:7px 10px; border-radius:8px; font-size:14px; max-width:240px; box-shadow:var(--sombra); }
+.traco { fill:none; stroke:var(--azul); stroke-width:2; } .marca { stroke:var(--cartao); stroke-width:2; }
+#dica { --tarde:#ff8a80; --cedo:#4fd08d; position:fixed; z-index:9; pointer-events:none; background:#14213a; color:#fff; padding:7px 10px; border-radius:8px; font-size:14px; max-width:240px; box-shadow:var(--sombra); }
 .resumo { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin:12px 0 18px; }
 .resumo div { background:var(--toque); border-radius:12px; padding:10px 12px; font-size:14px; color:var(--suave); }
 .resumo b { display:block; color:var(--texto); font:700 26px/1.15 var(--cond); }

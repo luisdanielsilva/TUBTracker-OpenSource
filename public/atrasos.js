@@ -18,8 +18,12 @@ function avisar(t) { $('#aviso').hidden = !t; $('#aviso').textContent = t || '';
 const tentar = f => async (...a) => { try { avisar(); await f(...a); } catch (e) { avisar(e.message); } };
 
 const min1 = s => (Math.abs(s) / 60).toFixed(1).replace('.', ',');
-const sinal = s => s === null ? '–' : (Math.abs(s) < 3 ? '' : s > 0 ? '+' : '−') + min1(s) + ' min';
-const falado = s => Math.abs(s) < 30 ? 'à hora certa' : `${min1(s)} min ${s > 0 ? 'atrasado' : 'adiantado'}`;
+/* Vermelho quando está atrasado ou perde tempo, verde quando está adiantado ou ganha tempo. */
+const cor = s => Math.abs(s) < 3 ? '' : s > 0 ? 'tarde' : 'cedo';
+const pintar = (s, t) => cor(s) ? `<span class="${cor(s)}">${t}</span>` : t;
+const sinal = s => s === null ? '–' : pintar(s, (Math.abs(s) < 3 ? '' : s > 0 ? '+' : '−') + min1(s) + ' min');
+const falado = s => Math.abs(s) < 30 ? 'à hora certa' : pintar(s, simples(s));
+const simples = s => Math.abs(s) < 30 ? 'à hora certa' : `${min1(s)} min ${s > 0 ? 'atrasado' : 'adiantado'}`;
 const pct = x => x === null ? '–' : Math.round(x * 100) + '%';
 const HORA = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'});
 const relogio = s => HORA.format(new Date(s * 1000));
@@ -29,11 +33,11 @@ const passagens = n => `${n.toLocaleString('pt-PT')} ${n === 1 ? 'passagem' : 'p
 
 /* ------------------------------------------------------------- gráficos */
 
-function dica(e, texto) {
+function dica(e, texto) {                                // texto já em HTML seguro
   const d = $('#dica');
   d.hidden = !texto;
   if (!texto) return;
-  d.textContent = texto;
+  d.innerHTML = texto;
   const r = e.type === 'focus' ? e.target.getBoundingClientRect() : {left:e.clientX, top:e.clientY, width:0};
   d.style.left = Math.max(6, Math.min(r.left + r.width / 2 - d.offsetWidth / 2, innerWidth - d.offsetWidth - 6)) + 'px';
   d.style.top = Math.max(6, r.top - d.offsetHeight - 12) + 'px';
@@ -52,18 +56,18 @@ function grafico(alvo, titulo, dados, tipo, tocar, escolhida, semPontuais) {
   for (let v = a; v <= b; v += passo) s += `<line class="${v ? 'grelha' : 'zero'}" x1="${esq}" x2="${L}" y1="${y(v)}" y2="${y(v)}"/><text x="${esq - 7}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
   const salto = Math.ceil(dados.length / (tipo === 'barras' ? 12 : 6));
   dados.forEach((d, i) => { if (i % salto === 0) s += `<text x="${x(i)}" y="${A - 6}" text-anchor="middle">${esc(d.rotulo)}</text>`; });
-  if (tipo === 'linha' && dados.length > 1) s += `<polyline class="traco" points="${dados.map((d, i) => x(i) + ',' + y(d.media / 60)).join(' ')}"/>`;
+  if (tipo === 'linha' && dados.length > 1) s += `<defs><linearGradient id="c${alvo.slice(1)}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y(0) - 1}" y2="${y(0) + 1}"><stop offset=".5" stop-color="var(--perde)"/><stop offset=".5" stop-color="var(--ganha)"/></linearGradient></defs><polyline class="traco" style="stroke:url(#c${alvo.slice(1)})" points="${dados.map((d, i) => x(i) + ',' + y(d.media / 60)).join(' ')}"/>`;
   dados.forEach((d, i) => {
-    const v = d.media / 60, h = Math.abs(y(v) - y(0)), r = Math.min(4, h, w / 2), X = x(i) - w / 2, texto = `${d.nome}: ${falado(d.media)} em média, ${passagens(d.n)}`;
+    const v = d.media / 60, h = Math.abs(y(v) - y(0)), r = Math.min(4, h, w / 2), X = x(i) - w / 2, texto = `${d.nome}: ${simples(d.media)} em média, ${passagens(d.n)}`;
     s += `<rect class="alvo" x="${x(i) - larg / 2}" y="${cima}" width="${larg}" height="${A - cima - baixo}" data-i="${i}" tabindex="0" role="${tocar ? 'button' : 'img'}" aria-label="${esc(texto)}"/>`;
     const k = v < 0 ? 1 : -1;                             // só a ponta da barra é redonda
-    s += tipo === 'barras' ? `<path class="barra${d.n < POUCO ? ' fraca' : ''}${d.id === escolhida ? ' escolhida' : ''}" pointer-events="none" d="M${X} ${y(0)}v${k * (h - r)}q0 ${k * r} ${r} ${k * r}h${w - 2 * r}q${r} 0 ${r} ${-k * r}v${-k * (h - r)}z"/>`
-      : dados.length < 40 ? `<circle class="marca" pointer-events="none" cx="${x(i)}" cy="${y(v)}" r="4.5"/>` : '';
+    s += tipo === 'barras' ? `<path class="barra ${cor(d.media)}${d.n < POUCO ? ' fraca' : ''}${d.id === escolhida ? ' escolhida' : ''}" pointer-events="none" d="M${X} ${y(0)}v${k * (h - r)}q0 ${k * r} ${r} ${k * r}h${w - 2 * r}q${r} 0 ${r} ${-k * r}v${-k * (h - r)}z"/>`
+      : dados.length < 40 ? `<circle class="marca ${cor(d.media)}" pointer-events="none" cx="${x(i)}" cy="${y(v)}" r="4.5"/>` : '';
   });
-  f.innerHTML = `<figcaption>${esc(titulo)}</figcaption><svg viewBox="0 0 ${L} ${A}" role="group" aria-label="${esc(titulo)}">${s}</svg>
+  f.innerHTML = `<figcaption>${esc(titulo)}</figcaption><p class="legenda"><span class="perde">Atrasado</span><span class="ganha">Adiantado</span></p><svg viewBox="0 0 ${L} ${A}" role="group" aria-label="${esc(titulo)}">${s}</svg>
     <details${aberta ? ' open' : ''}><summary>Ver em tabela</summary>${tabela(['', 'Atraso médio', ...(semPontuais ? [] : ['À hora']), 'Passagens'], dados.map(d => [esc(d.nome), sinal(d.media), ...(semPontuais ? [] : [pct(d.pontuais)]), d.n.toLocaleString('pt-PT')]))}</details>`;
   f.querySelectorAll('.alvo').forEach(e => {
-    const d = dados[e.dataset.i], ver = ev => dica(ev, e.getAttribute('aria-label') + (d.n < POUCO ? ' (poucas, ainda pouco seguro)' : ''));
+    const d = dados[e.dataset.i], ver = ev => dica(ev, `${esc(d.nome)}: ${falado(d.media)} em média, ${passagens(d.n)}` + (d.n < POUCO ? ' (poucas, ainda pouco seguro)' : ''));
     e.addEventListener('pointermove', ver); e.addEventListener('focus', ver);
     for (const n of ['pointerleave', 'blur']) e.addEventListener(n, ev => dica(ev));
     if (tocar) { e.addEventListener('click', () => tocar(d)); e.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); tocar(d); } }); }
@@ -127,7 +131,7 @@ const verPerfil = tentar(async () => {
   $('#o-trocos').innerHTML = ts.map(p => {
     const c = Math.abs(p.delta) / maximo * 50, metros = p.metros - ps[p.k - 1].metros, texto = `${metros} m em ${min1(p.real)} min, esperado ${min1(p.previsto)} min, ${passagens(p.n_delta)}`;
     return `<li title="${esc(texto)}"><span>${esc(nomeParagem(ps[p.k - 1].id))} → ${esc(nomeParagem(p.id))}<small>${esc(texto)}</small></span>
-      <span class="eixo" aria-hidden="true"><i class="${p.delta > 0 ? 'perde' : 'ganha'}${!v && p.n_delta < 5 ? ' fraca' : ''}" style="width:${c.toFixed(1)}%"></i></span><b>${sinal(p.delta)}</b></li>`;
+      <span class="eixo" aria-hidden="true"><i class="${p.delta >= 0 ? 'perde' : 'ganha'}${!v && p.n_delta < 5 ? ' fraca' : ''}" style="width:${c.toFixed(1)}%"></i></span><b>${sinal(p.delta)}</b></li>`;
   }).join('') || '<li class="nota">Sem dados para esta escolha.</li>';
   $('#o-nota').textContent = ($('#o-base').value === 'calmas' && r.base !== 'calmas' ? 'Ainda não há viagens suficientes à noite para comparar. Por agora mostramos o horário repartido pela distância. ' : '')
     + (r.base === 'calmas' ? 'Compara com o tempo que esta linha leva mesmo à noite, com pouco trânsito.'

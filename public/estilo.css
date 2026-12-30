@@ -8,10 +8,11 @@
   --tinta:#14213a; --ambar:#ffb21a; --azul:#2459b8;
   --painel:rgb(255 255 255 / .94); --texto:#14213a; --suave:#55627a; --linha:#dfe4ec; --toque:#eef2f8; --verde:#12804a; --erro:#a32a17;
   --sombra:0 1px 2px rgb(20 33 58 / .12), 0 10px 34px rgb(20 33 58 / .18);
+  --tarde:#c62828; --cedo:#08775a;
   --cond:'Barlow Condensed', 'Arial Narrow', sans-serif;
 }
 @media (prefers-color-scheme:dark) {
-  :root { --azul:#6d9dff; --painel:rgb(23 31 47 / .95); --texto:#e6ecf7; --suave:#a3b0c8; --linha:#2d3951; --toque:#253048; --verde:#4fd08d; --erro:#ff9d8a;
+  :root { --azul:#6d9dff; --painel:rgb(23 31 47 / .95); --texto:#e6ecf7; --suave:#a3b0c8; --linha:#2d3951; --toque:#253048; --verde:#4fd08d; --erro:#ff9d8a; --tarde:#ff8a80; --cedo:#4fd08d;
     --sombra:0 1px 2px rgb(0 0 0 / .4), 0 10px 34px rgb(0 0 0 / .45); }
 }
 * { box-sizing:border-box; }
@@ -83,7 +84,8 @@ details[open] > summary::before { transform:rotate(45deg); }
 .estado b { font-weight:600; }
 
 /* painel de chegadas, como o letreiro de uma paragem */
-.letreiro { background:#0d1424; color:#e9edf6; border-radius:14px; margin:14px 0 0; padding:4px; list-style:none; }
+.tarde { color:var(--tarde); } .cedo { color:var(--cedo); }
+.letreiro { --tarde:#ff8a80; --cedo:#4fd08d; background:#0d1424; color:#e9edf6; border-radius:14px; margin:14px 0 0; padding:4px; list-style:none; }
 .letreiro li + li { border-top:1px solid #243049; }
 .letreiro .item { min-height:58px; padding:7px 10px; border-radius:10px; }
 .letreiro .item:hover { background:#1a2540; }

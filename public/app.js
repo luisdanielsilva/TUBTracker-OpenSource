@@ -476,7 +476,8 @@ const HORA = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit',
 const relogio = s => HORA.format(new Date(s * 1000));
 const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 const autocarros = n => plural(n, 'autocarro', 'autocarros');
-function atrasoTexto(a) { return Math.abs(a) <= 120 ? 'à hora' : `${Math.round(Math.abs(a) / 60)} min ${a > 0 ? 'atrasado' : 'adiantado'}`; }
+/* Devolve HTML: vermelho quando vai atrasado, verde quando vai adiantado. */
+function atrasoTexto(a) { return Math.abs(a) <= 120 ? 'à hora' : `<span class="${a > 0 ? 'tarde' : 'cedo'}">${Math.round(Math.abs(a) / 60)} min ${a > 0 ? 'atrasado' : 'adiantado'}</span>`; }
 /* O atraso habitual, pelas passagens registadas nos últimos 60 dias. É um costume, não uma previsão ao vivo. */
 const costuma = h => `costuma passar ${atrasoTexto(h.atraso)}${h.a_esta_hora ? ' a esta hora' : ''}`;
 function haQuanto(s) { s = Math.max(0, Math.round(s)); return s < 90 ? `${s} s` : `${Math.round(s / 60)} min`; }
