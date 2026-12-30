@@ -1513,6 +1513,8 @@ class Atrasos:
             usar = 'distancia' if base == 'calmas' and not ha_calmas else base
             atrasos, deltas, reais_s, planos_s, quantas, iguais = [[] for _ in range(n)], [[] for _ in range(n)], [[] for _ in range(n)], [[] for _ in range(n)], 0, True
             for inicio, reais, previstos in corridas(bd, False):
+                if not viagem and len(reais) < .8 * (n - 1):
+                    continue                             # com viagens vistas só em parte, o início e o fim seriam de autocarros diferentes
                 quantas += 1
                 passos = [b - a for a, b in zip(previstos, previstos[1:])][:-1] or [0]           # o último leva o acerto dos minutos
                 iguais = iguais and max(passos) - min(passos) <= 2

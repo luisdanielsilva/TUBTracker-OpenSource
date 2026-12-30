@@ -403,6 +403,10 @@ class Quilometros(unittest.TestCase):
             for x, certo in zip(r['paragens'], ((None, None), (60, None), (180, 120), (120, -60))):
                 for v, c in zip((x['atraso'], x['delta']), certo):
                     self.assertTrue(v == c or abs(v - c) <= 2, (x, certo))
+        self.ler('t2', 900, as_(12, 40))                 # vista só a meio: não entra nas médias
+        self.ler('t2', 1100, as_(12, 40, 40))
+        a.guardado = {}
+        self.assertEqual((ver()['viagens'], ver(viagem='t2')['viagens']), (1, 1))
         self.assertEqual((ver(hora=13)['viagens'], ver(tipo='sabado')['viagens']), (0, 0))
         self.assertIsNone(a.perfil(self.h, self.rotas, 'zz', None, 'horario', None, None, 90, None, None, as_(20)))
 

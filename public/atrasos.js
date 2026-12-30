@@ -132,7 +132,7 @@ const verPerfil = tentar(async () => {
     + (r.base === 'calmas' ? 'Compara com o tempo que esta linha leva mesmo à noite, com pouco trânsito.'
       : r.base === 'horario' ? (r.iguais && r.viagens ? 'Atenção: neste horário a TUB dá o mesmo tempo a todos os troços, curtos ou compridos. Por isso, um troço comprido parece sempre perder tempo.' : 'Compara com as horas do horário oficial em cada paragem.')
       : 'O horário da TUB dá o mesmo tempo a todos os troços, curtos ou compridos. Aqui repartimos o tempo total da viagem pelos metros de cada troço, para a comparação ser justa.')
-    + ' O primeiro troço não entra, porque o autocarro espera pela hora de sair. Numa só viagem, cada troço pode falhar por meio minuto ou mais.';
+    + ' Nas médias só entram viagens vistas em pelo menos 80% do percurso. O primeiro troço não entra, porque o autocarro espera pela hora de sair. Numa só viagem, cada troço pode falhar por meio minuto ou mais.';
 });
 
 /* --------------------------------------------------------------- um dia */
