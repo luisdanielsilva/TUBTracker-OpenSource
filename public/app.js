@@ -477,6 +477,8 @@ const relogio = s => HORA.format(new Date(s * 1000));
 const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 const autocarros = n => plural(n, 'autocarro', 'autocarros');
 function atrasoTexto(a) { return Math.abs(a) <= 120 ? 'à hora' : `${Math.round(Math.abs(a) / 60)} min ${a > 0 ? 'atrasado' : 'adiantado'}`; }
+/* O atraso habitual, pelas passagens registadas nos últimos 60 dias. É um costume, não uma previsão ao vivo. */
+const costuma = h => `costuma passar ${atrasoTexto(h.atraso)}${h.a_esta_hora ? ' a esta hora' : ''}`;
 function haQuanto(s) { s = Math.max(0, Math.round(s)); return s < 90 ? `${s} s` : `${Math.round(s / 60)} min`; }
 const distancia = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
 const num = (id, g = '') => `<span class="num${g}">${esc(linhas.get(id)?.num || '?')}</span>`;
@@ -510,7 +512,7 @@ function linhaChegada(p) {
   const falta = p.hora - agora(), previsto = relogio(p.horario);
   let tempo, nota, classe = '';
   if (p.suprimida) { tempo = 'Não passa'; nota = `estava previsto às ${previsto}`; classe = ' nao'; }
-  else if (!p.vivo) { tempo = relogio(p.hora); nota = 'só horário, ainda sem GPS'; classe = ' horario'; }
+  else if (!p.vivo) { tempo = relogio(p.hora); nota = 'só horário, ainda sem GPS' + (p.habitual ? `</small><small>${costuma(p.habitual)}` : ''); classe = ' horario'; }
   else { tempo = falta < 60 ? 'A chegar' : falta < 3600 ? `${Math.floor(falta / 60)} min` : relogio(p.hora); nota = `em tempo real, ${atrasoTexto(p.hora - p.horario)}`; }
   const carro = p.vivo && p.veiculo && carros.has(p.veiculo);
   return `<li><a class="item${classe}" href="#${carro ? 'autocarro/' + esc(encodeURIComponent(p.veiculo)) : 'linha/' + esc(encodeURIComponent(p.linha))}" data-k="v-${esc(p.viagem)}-${p.horario}">${num(p.linha)}<span>${esc(p.destino)}<small>${nota}</small></span><span class="falta">${tempo}</span></a></li>`;
@@ -522,7 +524,8 @@ function vistaParagem() {
   let h = `<div class="topo"><div><h2>${esc(p.nome)}</h2><p>Paragem ${esc(p.id)}${p.destinos.length ? ' · para ' + esc(p.destinos.join(', ')) : ''}</p></div>
     <button type="button" class="botao" data-acao="guardar" data-k="guardar" aria-pressed="${tem}">${tem ? 'Guardada' : 'Guardar'}</button></div>`;
   if (!dados) return h + `<p class="nota">${esc(erroVista || 'A ver os próximos autocarros…')}</p>`;
-  const ps = dados.passagens.filter(x => x.hora > agora() - 30);
+  const ps = dados.passagens.filter(x => x.hora > agora() - 30), hab = dados.habitual;
+  if (hab) h += `<p class="estado">${hab.a_esta_hora ? 'A esta hora, os' : 'Os'} autocarros costumam passar aqui <b>${atrasoTexto(hab.atraso).replace('atrasado', 'atrasados').replace('adiantado', 'adiantados')}</b></p>`;
   h += lista(ps.length ? ps.map(linhaChegada) : [`<li class="vazio">${p.destinos.length ? 'Não há autocarros nos próximos 90 minutos.' : 'Aqui os autocarros só terminam a viagem. Ninguém entra nesta paragem.'}</li>`], 'letreiro');
   if (!dados.ao_vivo) h += '<p class="nota">Os dados ao vivo da TUB não estão disponíveis. Estas horas são só as do horário.</p>';
   if (erroVista) h += `<p class="nota">${esc(erroVista)}</p>`;
@@ -536,6 +539,8 @@ function vistaLinha() {
   let h = `<div class="topo">${num(l.id, ' g')}<div><h2>${esc(l.nome)}</h2></div></div>
     <p class="circular${n ? '' : ' parado'} estado">${n ? `${autocarros(n)} na estrada agora` : 'Sem autocarros na estrada agora'}</p>`;
   if (!dados) return h + `<p class="nota">${esc(erroVista || 'A carregar o percurso…')}</p>`;
+  const at = dados.atraso_hoje;
+  if (at?.n >= 10) h += `<p class="nota">Hoje, em média: <b>${atrasoTexto(at.media).replace('atrasado', 'de atraso').replace('adiantado', 'de avanço')}</b></p>`;
   const botao = (s, i) => `<button type="button" class="botao" data-acao="sentido" data-i="${i}" data-k="sentido-${i}" aria-pressed="${i === sentido}">Para ${esc(s.destino)} <small>· ${s.hoje ? plural(s.hoje, 'viagem hoje', 'viagens hoje') : 'hoje não há'}</small></button>`;
   const bs = dados.sentidos.map(botao);
   h += `<div class="sentidos">${bs.slice(0, 2).join('')}</div>`;
@@ -558,7 +563,7 @@ function vistaAutocarro() {
   h += '<h3>Próximas paragens</h3>' + (ps.length ? lista(ps.map(p => {
     const falta = p.hora - agora();
     const tempo = p.saltada || dados.suprimida ? 'Não passa' : p.hora === null ? relogio(p.horario) : falta < 60 ? 'A chegar' : falta < 3600 ? `${Math.floor(falta / 60)} min` : relogio(p.hora);
-    return `<li class="${p.saltada || dados.suprimida ? 'nao' : p.hora === null ? 'horario' : ''}"><a class="item" href="#paragem/${esc(encodeURIComponent(p.id))}" data-k="p-${p.k}"><span class="ponto"></span><span>${esc(paragens.get(p.id)?.nome || p.id)}</span><time>${tempo}</time></a></li>`;
+    return `<li class="${p.saltada || dados.suprimida ? 'nao' : p.hora === null ? 'horario' : ''}"><a class="item" href="#paragem/${esc(encodeURIComponent(p.id))}" data-k="p-${p.k}"><span class="ponto"></span><span>${esc(paragens.get(p.id)?.nome || p.id)}${p.hora !== null && !p.saltada && !dados.suprimida ? `<small>horário ${relogio(p.horario)}, ${atrasoTexto(p.hora - p.horario)}</small>` : ''}</span><time>${tempo}</time></a></li>`;
   }), 'percurso') : '<p class="nota">Já passou por todas as paragens.</p>');
   if (erroVista) h += `<p class="nota">${esc(erroVista)}</p>`;
   return h;

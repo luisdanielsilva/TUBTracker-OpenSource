@@ -26,6 +26,9 @@ Reports (add a date and/or `--csv`):
     python3 servidor.py --paragens               # average time at each stop
     python3 servidor.py --transito               # bus speed by hour on the streets listed in TROCOS
 
+The page `/atrasos` compares the official timetable with the time each bus really passed: by line, stop, bus, hour and day.
+Once there is enough history, the map also shows the usual delay for buses that have no live data yet.
+
 Speeds are those of buses, stops included. They are not car speeds.
 
 ## Data

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atrasos dos autocarros de Braga</title>
+<meta name="description" content="Diferença entre o horário oficial e a hora a que os autocarros de Braga passam mesmo. Site não oficial.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+</head>
+<body class="pagina">
+<header class="cimo">
+  <a class="volta" href="./">Mapa ao vivo</a>
+  <h1>Atrasos dos autocarros</h1>
+  <p class="oficial">Site não oficial</p>
+  <p class="nota">Diferença entre o horário da TUB e a hora a que cada autocarro passou, calculada pelo GPS. Erro habitual de cerca de meio minuto por passagem. Até 2 minutos para qualquer lado conta como à hora. A primeira paragem de cada viagem não entra nas médias.</p>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <section aria-labelledby="t-media">
+    <h2 id="t-media">Atraso habitual</h2>
+    <form id="f-media" class="filtros">
+      <label>Linha <select id="m-linha"><option value="">Todas</option></select></label>
+      <label class="largo">Paragem <input id="m-paragem" type="search" list="l-paragens" placeholder="Todas: escreve o nome ou o número" autocomplete="off"></label>
+      <datalist id="l-paragens"></datalist>
+      <label>Hora <select id="m-hora"><option value="">Todas</option></select></label>
+      <label>Dias <select id="m-tipo"><option value="">Todos</option><option value="util">Dias úteis</option><option value="sabado">Sábados</option><option value="domingo">Domingos e feriados</option></select></label>
+      <label>Período <select id="m-dias"><option value="7">7 dias</option><option value="30">30 dias</option><option value="90" selected>90 dias</option><option value="365">1 ano</option></select></label>
+    </form>
+    <p id="m-frase" class="frase" aria-live="polite"></p>
+    <div class="graficos"><figure id="g-horas"></figure><figure id="g-dias"></figure></div>
+    <div id="m-linhas"></div>
+  </section>
+  <section aria-labelledby="t-dia">
+    <h2 id="t-dia">Um dia</h2>
+    <div class="filtros"><button type="button" class="botao" id="d-antes" aria-label="Dia anterior">‹</button>
+      <label>Dia <input id="d-dia" type="date"></label>
+      <button type="button" class="botao" id="d-depois" aria-label="Dia seguinte">›</button></div>
+    <div id="d-resumo" class="resumo"></div>
+    <figure id="g-dia"></figure>
+    <div class="filtros"><div class="separadores" role="group" aria-label="Agrupar por">
+      <button type="button" class="botao" data-grupo="linhas">Linhas</button><button type="button" class="botao" data-grupo="paragens">Paragens</button><button type="button" class="botao" data-grupo="veiculos">Autocarros</button></div>
+      <label class="largo">Filtrar <input id="d-filtro" type="search" placeholder="Nome ou número"></label></div>
+    <div id="d-tabela" class="rolar"></div>
+    <div id="d-viagens"></div>
+  </section>
+</main>
+<div id="dica" hidden></div>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="atrasos.js"></script>
+</body>
+</html>

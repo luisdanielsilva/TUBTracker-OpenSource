@@ -359,6 +359,46 @@ class Quilometros(unittest.TestCase):
         self.ler('t1', 1200, as_(12, 4), seq=2, situacao=1)      # diz-se parado, mas está a 700 m da paragem
         self.assertEqual(self.ver('SELECT sum(s_parado) FROM passagens'), [(120,)])
 
+    def test_atrasos(self):
+        for dia in range(2):                             # t1 e t2 a 5 m/s: chegam às paragens antes da hora
+            for v, m0 in (('t1', 0), ('t2', 30)):
+                for k in range(9):
+                    self.ler(v, min(200 * k, 1500), as_(12, m0, 40 * k + 300))      # mas com 5 minutos de atraso
+        bd = os.path.join(self.pasta.name, 'registo.db')
+        a = s.Atrasos(bd)
+        d = a.dia('2026-12-30')
+        self.assertEqual((d['geral'], d['tipo']), ({'n': 6, 'media': 267, 'pontuais': 0.0, 'viagens': 2}, 'dia útil'))
+        self.assertEqual({x['id'] for x in d['paragens']}, set('BCD'))       # a primeira paragem não conta
+        self.assertEqual([(x['id'], x['n'], x['viagens']) for x in d['linhas'] + d['horas'] + d['veiculos']], [('2', 6, 2), (12, 6, 2), ('77', 6, 2)])
+        v = a.viagens('2026-12-30', 'linha', '2')['viagens']
+        self.assertEqual((len(v), v[0]['paragens'][1][:2], v[0]['media']), (2, ['B', as_(12, 2)], 267))
+        self.assertAlmostEqual(v[0]['paragens'][1][2], as_(12, 2) + 280, delta=2)
+        antes = a.media('2', None, None, 90, as_(20))
+        self.assertAlmostEqual(a.media('2', 'B', 'util', 90, as_(20))['geral']['media'], 280, delta=2)
+        self.assertEqual(a.media('2', 'B', 'sabado', 90, as_(20))['geral']['n'], 0)
+        self.r.resumir(as_(24 + 5))                      # às 5 h o dia ainda não está fechado
+        self.assertEqual(self.ver('SELECT count(*) FROM resumo_dias'), [(0,)])
+        self.r.resumir(as_(24 + 7))
+        self.assertEqual(self.ver('SELECT dia, linha, hora, n FROM resumo_dias'), [('2026-12-30', '2', 12, 6)])
+        self.assertEqual(s.Atrasos(bd).media('2', None, None, 90, as_(20)), antes)       # igual com ou sem resumo
+        self.assertEqual(s.Atrasos(bd).dias()[0]['n'], 6)
+        self.assertIsNone(a.habitual('B', as_(20))('2', as_(12)))            # 2 passagens é pouco para dizer "costuma"
+        with self.r.bd:
+            self.r.bd.execute("UPDATE passagens SET paragem = 'B' WHERE ordem > 0")
+        x = s.Atrasos(bd).habitual('B', as_(20))
+        self.assertEqual(x('2', as_(13)), {'atraso': 267, 'n': 6, 'a_esta_hora': True})
+        self.assertIsNone(x('2', as_(17)))
+        self.assertIsNone(s.Atrasos('/nao/existe').dias())
+
+    def test_base_de_dados_antiga_ganha_a_hora_prevista(self):
+        self.ler('t1', 0, as_(12))
+        self.ler('t1', 700, as_(12, 1, 30))
+        self.r.bd.execute('ALTER TABLE passagens DROP COLUMN previsto')
+        self.r.bd.close()
+        self.abrir()
+        self.ler('t1', 1200, as_(12, 3))
+        self.assertEqual(self.ver('SELECT paragem, previsto FROM passagens ORDER BY ordem'), [('A', as_(12)), ('B', as_(12, 2)), ('C', as_(12, 4))])
+
     def test_velocidade_num_troco(self):
         a, b = (LAT, LON + 600 / s.MX), (LAT, LON + 1100 / s.MX)
         with mock.patch.object(s, 'TROCOS', {}):
@@ -465,9 +505,9 @@ class Site(unittest.TestCase):
             os.utime(os.path.join(self.pasta.name, 'tub.zip'), (0, 0))
             self.app.carregar()
         self.assertTrue(self.app.erro_horario)
-        for c in ('estado', 'rede', 'veiculos', 'malha', 'paragem/B', 'viagem/t1', 'linha/2'):
+        for c in ('estado', 'rede', 'veiculos', 'malha', 'paragem/B', 'viagem/t1', 'linha/2', 'atrasos/dias'):
             self.assertEqual(self.pedir('/api/' + c)[0], 200, c)
-        for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
+        for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/api/atrasos', '/api/atrasos/x', '/api/atrasos/dia?dia=ontem', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
                   '/dados/tub.zip', '/vendor', '/%00'):
             self.assertEqual(self.pedir(c)[0], 404, c)
         rede = json.loads(self.pedir('/api/rede')[2])
