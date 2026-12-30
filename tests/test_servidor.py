@@ -359,6 +359,23 @@ class Quilometros(unittest.TestCase):
         self.ler('t1', 1200, as_(12, 4), seq=2, situacao=1)      # diz-se parado, mas está a 700 m da paragem
         self.assertEqual(self.ver('SELECT sum(s_parado) FROM passagens'), [(120,)])
 
+    def test_velocidade_num_troco(self):
+        a, b = (LAT, LON + 600 / s.MX), (LAT, LON + 1100 / s.MX)
+        with mock.patch.object(s, 'TROCOS', {}):
+            for k in range(8):                           # viagem guardada antes de o troço existir: 5 m/s
+                self.ler('t1', 200 * k, as_(12, 0, 40 * k))
+        saida = io.StringIO()
+        with mock.patch.object(s, 'TROCOS', {'Rua X': [('leste', a, b), ('oeste', b, a)]}), mock.patch.object(s, 'DADOS', self.pasta.name):
+            self.abrir()
+            for k in range(4):                           # 10 m/s
+                self.ler('t2', 400 * k, as_(12, 30, 40 * k))
+            t = self.ver('SELECT sentido, round(fim - inicio), round(metros) FROM travessias ORDER BY id_viagem')
+            self.assertEqual(t, [('leste', 100, 500), ('leste', 50, 500)])
+            with mock.patch('sys.stdout', saida):
+                self.assertEqual(s.relatorio('--transito', []), 0)
+        self.assertRegex(saida.getvalue(), r'Rua X +leste +dia útil +12h +24.0 +1.2 +2 +ainda não se sabe +poucas viagens')
+        self.assertIsNone(s.travessia([(0, 0), (300, 700)], 100, 600, 180))      # sem sinal pelo meio
+
     def test_fora_da_rota_e_falha_de_sinal_sao_estimados(self):
         self.ler('t1', 0, as_(12))
         self.ler('t1', 200, as_(12, 0, 40), desvio=200)

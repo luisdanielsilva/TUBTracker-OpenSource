@@ -4,8 +4,8 @@
 Só usa a biblioteca padrão do Python (3.9 ou mais recente).
     python3 servidor.py              arranca o site em http://127.0.0.1:8090
     python3 servidor.py --verificar  experimenta as três fontes de dados e sai
-    python3 servidor.py --quilometros | --viagens | --paragens [2026-12-31] [--csv]
-        km e tempo de cada autocarro, cada viagem, ou tempo parado em cada paragem (precisa de REGISTO=1 no serviço)
+    python3 servidor.py --quilometros | --viagens | --paragens | --transito [2026-12-31] [--csv]
+        km e tempo de cada autocarro, cada viagem, tempo em cada paragem, ou velocidade nas ruas de TROCOS (precisa de REGISTO=1 no serviço)
 """
 import bisect
 import csv
@@ -1068,6 +1068,9 @@ class Movimento:
 
 # ------------------------------------------------- registo diário dos quilómetros
 
+# Ruas onde se mede a velocidade dos autocarros: nome: [(sentido, início, fim)], em (lat, lon), sem as rotundas das pontas.
+TROCOS = {'Rua de Caires': [('para sul', (41.5489, -8.4337), (41.5447, -8.4334)), ('para norte', (41.5447, -8.4334), (41.5489, -8.4337))]}
+
 ESQUEMA = '''
 CREATE TABLE IF NOT EXISTS viagens (          -- uma viagem feita por um autocarro num dia; metros e segundos
   id INTEGER PRIMARY KEY, dia TEXT NOT NULL, veiculo TEXT NOT NULL, viagem TEXT NOT NULL, linha TEXT NOT NULL, destino TEXT NOT NULL,
@@ -1085,10 +1088,40 @@ CREATE TABLE IF NOT EXISTS leituras (         -- cada posição recebida; lat e 
   pos INTEGER, parado_em INTEGER,             -- metros ao longo do percurso; ordem da paragem onde a TUB o dá como parado
   PRIMARY KEY (id_viagem, hora)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS paragens (id TEXT PRIMARY KEY, nome TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS travessias (       -- cada autocarro que fez um troço de TROCOS do princípio ao fim; horas interpoladas
+  id_viagem INTEGER NOT NULL REFERENCES viagens(id), troco TEXT NOT NULL, sentido TEXT NOT NULL,
+  inicio REAL NOT NULL, fim REAL NOT NULL, metros REAL NOT NULL, PRIMARY KEY (id_viagem, troco, sentido)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS trocos_vistos (troco TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS passagens_paragem ON passagens (paragem);
 '''
 ESTADO = ('dia', 'veiculo', 'viagem', 'linha', 'destino', 'inicio', 'fim', 'leituras', 'm_rota', 'm_estimados', 'm_previstos', 's_andar', 'm_antes', 's_antes',
           'n_paragens', 'pos', 'hora_pos', 'fora', 'x', 'y', 'hora_xy')
+
+
+def trocos_da_rota(traco):
+    """[(troço, sentido, metro inicial, metro final)] dos troços por onde a rota passa inteiros."""
+    saida = []
+    for nome, sentidos in TROCOS.items():
+        for sentido, a, b in sentidos:
+            reto = _reta(a, b)
+            pares = [(q - p, p, q) for p, _ in traco.lugares(*metros(*a), raio=40) for q, _ in traco.lugares(*metros(*b), raio=40) if .9 * reto <= q - p <= 1.3 * reto]
+            if pares:
+                saida.append((nome, sentido, *min(pares)[1:]))
+    return saida
+
+
+def travessia(leituras, a, b, falha):
+    """Horas em que passou nos metros a e b, a partir de [(hora, metros)] por ordem. None se faltar sinal pelo meio."""
+    horas = []
+    for alvo in (a, b):
+        x = next(((p, q) for p, q in zip(leituras, leituras[1:]) if p[1] < alvo <= q[1]), None)
+        if x is None:
+            return None
+        (t0, p0), (t1, p1) = x
+        horas.append(t0 + (t1 - t0) * (alvo - p0) / (p1 - p0))
+    dentro = [t for t, p in leituras if a <= p <= b]
+    marcas = [max((t for t, p in leituras if p < a), default=horas[0])] + dentro + [min((t for t, p in leituras if p >= b), default=horas[1])]
+    return tuple(horas) if all(y - x <= falha for x, y in zip(marcas, marcas[1:])) else None
 
 
 class Registo:
@@ -1105,7 +1138,7 @@ class Registo:
         self.bd.execute('PRAGMA journal_mode=WAL')
         self.bd.execute('PRAGMA synchronous=NORMAL')
         self.bd.executescript(ESQUEMA)
-        self.dias, self.ultima, self.nomes = {}, {}, None
+        self.dias, self.ultima, self.nomes, self.trocos = {}, {}, None, {}
 
     def _dia(self, dia):
         if dia not in self.dias:
@@ -1126,12 +1159,35 @@ class Registo:
             with self.bd:
                 if self.nomes != h.versao:
                     self.bd.executemany('INSERT INTO paragens VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET nome = excluded.nome', [(i, p[0]) for i, p in h.paragens.items()])
+                    self._trocos_novos(h, rotas)
                 for x in veiculos:
                     self._veiculo(h, rotas, x, hora_feed)
             self.nomes = h.versao
         except BaseException:                            # o que está em memória tem de ser sempre igual ao que ficou no disco
             self.dias, self.ultima = {}, {}
             raise
+
+    def _trocos_novos(self, h, rotas):
+        """Um troço acabado de juntar a TROCOS aproveita as viagens já guardadas que ainda estão no horário."""
+        novos = set(TROCOS) - {x[0] for x in self.bd.execute('SELECT troco FROM trocos_vistos')}
+        if novos:
+            for i, viagem in self.bd.execute('SELECT id, viagem FROM viagens').fetchall():
+                if viagem in h.viagens:
+                    self._travessias(i, rotas.rota(h.viagens[viagem].padrao)[0], 0, math.inf)
+            self.bd.executemany('INSERT INTO trocos_vistos VALUES (?)', [(n,) for n in novos])
+
+    def _travessias(self, i, traco, antes, pos):
+        """Guarda os troços que acabaram entre as duas posições."""
+        if id(traco) not in self.trocos:
+            if len(self.trocos) > 2000:
+                self.trocos = {}
+            self.trocos[id(traco)] = (traco, trocos_da_rota(traco))      # guardar o traço impede que o id seja reutilizado
+        for nome, sentido, a, b in self.trocos[id(traco)][1]:
+            if antes < b <= pos:
+                leituras = [tuple(x) for x in self.bd.execute('SELECT hora, pos FROM leituras WHERE id_viagem = ? AND pos IS NOT NULL ORDER BY hora', (i,))]
+                horas = travessia(leituras, a, b, self.FALHA)
+                if horas:
+                    self.bd.execute('INSERT OR IGNORE INTO travessias VALUES (?, ?, ?, ?, ?, ?)', (i, nome, sentido, *horas, b - a))
 
     def _veiculo(self, h, rotas, x, hora_feed):
         v = h.viagens.get(x.get('v', {}).get('viagem'))
@@ -1146,6 +1202,7 @@ class Registo:
         if r is not None and hora <= r['fim']:
             return                                       # a mesma leitura nunca conta duas vezes
         antes, passou = dict(r['paragens']) if r else {}, hora - r['fim'] if r else 0
+        pos_antes = r['pos'] if r else None
         antes = {k: tuple(p) for k, p in antes.items()}
         if r is None:
             r = do_dia[quem, v.id] = self._comecar(h, v, dia, quem, hora, xy, traco, sitios, ordem)
@@ -1168,6 +1225,8 @@ class Registo:
                             [(r['id'], k, v.paragens[k], *p) for k, p in r['paragens'].items() if antes.get(k) != tuple(p)])
         self.bd.execute('INSERT OR IGNORE INTO leituras VALUES (?, ?, ?, ?, ?, ?)', (r['id'], hora, round(x['p']['lat'] * 1e5), round(x['p']['lon'] * 1e5),
                                                                                   None if r['fora'] else round(r['pos']), parado))
+        if pos_antes is not None and not r['fora']:
+            self._travessias(r['id'], traco, round(pos_antes), round(r['pos']))
 
     def _comecar(self, h, v, dia, quem, hora, xy, traco, sitios, ordem):
         longe = math.inf
@@ -1230,7 +1289,7 @@ def ha_servico(h, agora):
     return False
 
 
-# Relatórios: python3 servidor.py --quilometros | --viagens | --paragens [dia] [--csv]
+# Relatórios: python3 servidor.py --quilometros | --viagens | --paragens | --transito [dia] [--csv]
 _KM = 'round((m_rota + m_estimados) / 1000, 2) AS km, round(m_estimados / 1000, 2) AS "km estimados"'
 RELATORIOS = {
     '--quilometros': '''SELECT veiculo AS autocarro, round(sum(m_rota + m_estimados) / 1000, 2) AS km, round(sum(m_estimados) / 1000, 2) AS "km estimados",
@@ -1247,17 +1306,47 @@ RELATORIOS = {
         WHERE (:dia IS NULL OR v.dia = :dia) AND p.ordem > 0 AND p.ordem < v.n_paragens - 1 GROUP BY p.paragem ORDER BY 4 DESC, 3 DESC'''}
 
 
+def transito(bd, dia):
+    """Velocidade dos autocarros em cada troço, por tipo de dia e hora, comparada com as horas calmas (21h às 7h)."""
+    grupos, calmas = defaultdict(list), defaultdict(list)
+    for d, troco, sentido, a, b, m in bd.execute('''SELECT v.dia, t.troco, t.sentido, t.inicio, t.fim, t.metros FROM travessias t JOIN viagens v ON v.id = t.id_viagem'''):
+        quando = dt.datetime.fromtimestamp(a, LISBOA)
+        if quando.hour >= 21 or quando.hour < 7:
+            calmas[troco, sentido].append((m, b - a))
+        if dia is None or d == dia:
+            x = data_de(d.replace('-', ''))
+            tipo = 'domingo/feriado' if x.weekday() == 6 or feriado(x) else 'sábado' if x.weekday() == 5 else 'dia útil'
+            grupos[troco, sentido, tipo, quando.hour].append((m, b - a))
+
+    def kmh(l):
+        return sum(x[0] for x in l) / max(sum(x[1] for x in l), 1) * 3.6
+    linhas = []
+    for (troco, sentido, tipo, hora), l in sorted(grupos.items()):
+        calma = calmas[troco, sentido]
+        lento = f'{round((1 - kmh(l) / kmh(calma)) * 100)}%' if len(calma) >= 20 else 'ainda não se sabe'
+        linhas.append((troco, sentido, tipo, f'{hora:02}h', round(kmh(l), 1), round(sum(x[1] for x in l) / len(l) / 60, 1), len(l), lento, 'poucas viagens' if len(l) < 20 else ''))
+    return ['troço', 'sentido', 'dias', 'hora', 'km/h', 'min a atravessar', 'viagens', 'mais lento que nas horas calmas', 'aviso'], linhas
+
+
 def relatorio(nome, args):
-    dia = next((a for a in args if re.fullmatch(r'\d{4}-\d\d-\d\d', a)), None) or (None if nome == '--paragens' else hoje_em(time.time()).isoformat())
+    dia = next((a for a in args if re.fullmatch(r'\d{4}-\d\d-\d\d', a)), None) or (None if nome in ('--paragens', '--transito') else hoje_em(time.time()).isoformat())
     caminho = os.path.join(DADOS, 'registo.db')
     if not os.path.exists(caminho):
         print('Ainda não há registo. Precisa de REGISTO=1 no serviço.')
         return 1
     bd = sqlite3.connect(caminho, timeout=30)
-    bd.create_function('hora', 1, lambda t: dt.datetime.fromtimestamp(t, LISBOA).strftime('%H:%M:%S'))
-    c = bd.execute(RELATORIOS[nome], {'dia': dia})
-    cab, linhas = [x[0] for x in c.description], c.fetchall()
-    bd.close()
+    try:
+        bd.create_function('hora', 1, lambda t: dt.datetime.fromtimestamp(t, LISBOA).strftime('%H:%M:%S'))
+        if nome == '--transito':
+            cab, linhas = transito(bd, dia)
+        else:
+            c = bd.execute(RELATORIOS[nome], {'dia': dia})
+            cab, linhas = [x[0] for x in c.description], c.fetchall()
+    except sqlite3.OperationalError as e:
+        print('Não foi possível ler o registo. Se acabaste de atualizar o código, reinicia o serviço e espera um minuto:', e)
+        return 1
+    finally:
+        bd.close()
     if '--csv' in args:                                  # como o Excel português gosta: ponto e vírgula, vírgula decimal, BOM
         sys.stdout.write('\ufeff')
         w = csv.writer(sys.stdout, delimiter=';')
@@ -1608,7 +1697,7 @@ def verificar():
 if __name__ == '__main__':
     if '--verificar' in sys.argv:
         sys.exit(verificar())
-    for nome in RELATORIOS:
+    for nome in (*RELATORIOS, '--transito'):
         if nome in sys.argv:
             sys.exit(relatorio(nome, sys.argv[1:]))
     servir()

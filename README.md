@@ -1,0 +1,33 @@
+# Onde anda o autocarro?
+
+Live 3D map of Braga's city buses: https://tub.singleuseapps.com
+
+**Unofficial.** Not connected to TUB (Transportes Urbanos de Braga). The site is in European Portuguese.
+
+- `servidor.py`: backend, Python standard library only. Reads TUB's timetable and live feeds, serves the API and `public/`.
+- `public/`: plain HTML, CSS and JavaScript, with MapLibre and the fonts saved in `vendor/` with their licences.
+- `copiar_registo.py`: weekly backup of the tracking database.
+- `deploy/`: systemd service and Caddy block. `BUILD.md`: the original specification.
+- `dados/`: created at runtime and not in git. `registo.db` in it can't be rebuilt.
+
+## Run
+
+    python3 servidor.py                          # http://127.0.0.1:8090
+    python3 servidor.py --verificar              # check the data sources
+    python3 -m unittest discover tests           # tests, no internet needed
+
+## Daily tracking
+
+With `REGISTO=1` the server records every bus all day in `dados/registo.db`, asking for positions once a minute when nobody is visiting.
+Reports (add a date and/or `--csv`):
+
+    python3 servidor.py --quilometros            # km and hours per bus
+    python3 servidor.py --viagens                # every trip
+    python3 servidor.py --paragens               # average time at each stop
+    python3 servidor.py --transito               # bus speed by hour on the streets listed in TROCOS
+
+Speeds are those of buses, stops included. They are not car speeds.
+
+## Data
+
+Timetable and positions: TUB. Map: OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Road shapes: OSRM.
