@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Onde anda o autocarro? Braga ao vivo</title>
+<meta name="description" content="Vê os autocarros de Braga em tempo real num mapa 3D e quantos minutos faltam em cada paragem. Site não oficial.">
+<meta name="theme-color" content="#14213a">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="manifest" href="app.webmanifest">
+<link rel="preload" href="vendor/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div id="mapa" aria-label="Mapa dos autocarros"></div>
+<p id="sem-mapa" hidden></p>
+
+<main id="painel">
+  <button id="pega" type="button" aria-expanded="false" aria-label="Abrir ou fechar o painel"><span></span></button>
+  <header>
+    <h1>Onde anda o autocarro?</h1>
+    <p class="oficial">Site não oficial</p>
+    <form id="procura" role="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="caixa" type="search" placeholder="Paragem ou linha" aria-label="Procurar paragem ou linha" enterkeyhint="search" autocapitalize="off" spellcheck="false">
+    </form>
+  </header>
+  <p id="aviso" role="status" hidden></p>
+  <div id="conteudo"><p class="nota">A carregar…</p></div>
+</main>
+
+<button id="voltar" type="button" hidden>Voltar a seguir</button>
+
+<nav id="barra" aria-label="Controlos do mapa">
+  <button id="b-perto" type="button" title="Perto de mim"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></svg><span>Perto de mim</span></button>
+  <span id="horas"><b id="relogio">--:--</b><small id="gps-tub">GPS da TUB</small></span>
+  <button id="b-3d" type="button" aria-label="Mudar entre 2D e 3D">2D</button>
+  <button id="b-norte" type="button" aria-label="Virar o mapa para norte" title="Norte"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="n" d="M12 2 16 12H8z"/><path class="s" d="M12 22 8 12h8z"/></svg></button>
+  <button id="b-info" type="button" aria-label="Sobre este site" title="Sobre este site"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7v.5"/></svg></button>
+</nav>
+
+<dialog id="info" aria-labelledby="info-t">
+  <h2 id="info-t">Sobre este site</h2>
+  <ul>
+    <li><b>As posições entre leituras são estimativas.</b> A TUB envia o GPS de cada autocarro a cada 30 a 45 segundos. Entre leituras, calculamos por onde deve ir.</li>
+    <li><b>As horas de chegada são previsões da TUB</b> e podem falhar. Quando ainda não há GPS, mostramos só o horário e dizemos isso.</li>
+    <li>Os autocarros aparecem maiores do que são, para se verem bem.</li>
+    <li><b>Este site é independente e não é oficial.</b> Não tem ligação à TUB nem à Câmara Municipal de Braga.</li>
+    <li>A tua localização nunca sai do teu dispositivo.</li>
+  </ul>
+  <h3>Créditos</h3>
+  <p>Horários e posições: Transportes Urbanos de Braga. Mapa: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> e <a href="https://maplibre.org" target="_blank" rel="noopener">MapLibre</a>. Percursos corrigidos com <a href="https://project-osrm.org" target="_blank" rel="noopener">OSRM</a>.</p>
+  <form method="dialog"><button class="principal">Fechar</button></form>
+</dialog>
+
+<noscript><p id="sem-js">Este site precisa de JavaScript para mostrar os autocarros.</p></noscript>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="mapa-estilo.js"></script>
+<script src="autocarros3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

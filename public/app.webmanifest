@@ -1,0 +1,12 @@
+{
+  "name": "Onde anda o autocarro? Braga ao vivo (não oficial)",
+  "short_name": "Autocarros",
+  "description": "Mapa 3D dos autocarros de Braga em tempo real. Site não oficial.",
+  "lang": "pt-PT",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14213a",
+  "theme_color": "#14213a",
+  "icons": [{"src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}
