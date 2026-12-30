@@ -1357,6 +1357,16 @@ def contas_do_dia(bd, dia):
     return contas
 
 
+def principais(viagens):
+    """{direção: viagem modelo}: o percurso principal de cada sentido, o que mais viagens e mais paragens tem."""
+    saida = {}
+    for d in sorted({v.direcao for v in viagens}):
+        vezes = Counter(v.padrao for v in viagens if v.direcao == d)
+        padrao = max(vezes, key=lambda p: (vezes[p] * len(p[1]), p))
+        saida[d] = next(v for v in viagens if v.direcao == d and v.padrao is padrao)
+    return saida
+
+
 def _alinhar(paragens, principal):
     """{k: lugar no percurso principal} para as paragens em comum, sempre por ordem."""
     lugar, j = {}, 0
@@ -1476,14 +1486,9 @@ class Atrasos:
         if not viagens:
             return None
         # Um sentido junta todas as variantes: as viagens curtas contam nos troços que têm em comum com o percurso principal.
-        principais = {}
-        for d in {v.direcao for v in viagens}:
-            vezes = Counter(v.padrao for v in viagens if v.direcao == d)
-            principais[d] = max(vezes, key=lambda p: (vezes[p] * len(p[1]), p))
-        nome = {p: v.destino for v in viagens for p in (v.padrao,)}
-        ordem = sorted(principais)
-        sentido = sentido if sentido in principais else ordem[0]
-        padrao = principais[sentido]
+        modelos = principais(viagens)
+        sentido = sentido if sentido in modelos else next(iter(modelos))
+        padrao = modelos[sentido].padrao
         if viagem and viagem in h.viagens and h.linhas[h.viagens[viagem].linha][0] == linha:
             padrao, sentido = h.viagens[viagem].padrao, h.viagens[viagem].direcao
         paragens, metros_ = padrao[1], rotas.rota(padrao)[1]
@@ -1556,7 +1561,7 @@ class Atrasos:
 
             def media(x):
                 return round(sum(x) / len(x)) if x else None
-            return {'linha': linha, 'sentido': sentido, 'sentidos': [{'id': d, 'destino': nome[principais[d]], 'inicio': principais[d][1][0]} for d in ordem],
+            return {'linha': linha, 'sentido': sentido, 'sentidos': [{'id': d, 'destino': v.destino, 'inicio': v.paragens[0]} for d, v in modelos.items()],
                     'base': usar, 'ha_calmas': ha_calmas, 'iguais': iguais, 'viagens': len(curvas), 'inteiras': len(inteiras),
                     'paragens': [{'id': p, 'metros': round(metros_[k] - metros_[0]), 'atraso': media(atrasos[k]), 'n': len(atrasos[k]), 'delta': media(deltas[k]),
                                   'n_delta': len(deltas[k]), 'real': media(reais_s[k]), 'previsto': media(planos_s[k])} for k, p in enumerate(paragens)]}
@@ -1866,15 +1871,13 @@ class App:
         h, rotas, _ = self._tudo()
         if i not in h.linhas:
             return None
-        ativos, destinos = h.ativos(hoje_em(time.time())), defaultdict(list)
-        for v in h.por_linha[i]:
-            destinos[v.destino].append(v)
-        saida = []
-        for destino, viagens in destinos.items():
-            vezes = Counter(v.padrao for v in viagens)
-            v = max(viagens, key=lambda v: (len(v.paragens), vezes[v.padrao]))
-            saida.append({'destino': destino, 'hoje': sum(x.servico in ativos for x in viagens), 'tracado': _tracado(rotas, v), 'paragens': list(v.paragens)})
-        saida.sort(key=lambda s: (-s['hoje'], -len(s['paragens']), s['destino']))
+        ativos, saida = h.ativos(hoje_em(time.time())), []
+        for d, v in principais(h.por_linha[i]).items():
+            hoje = Counter({x.destino: 0 for x in h.por_linha[i] if x.direcao == d})
+            hoje.update(x.destino for x in h.por_linha[i] if x.direcao == d and x.servico in ativos)
+            saida.append({'destino': v.destino, 'inicio': v.paragens[0], 'hoje': sum(hoje.values()), 'tracado': _tracado(rotas, v), 'paragens': list(v.paragens),
+                          'outros': [[x, n] for x, n in hoje.most_common() if x != v.destino]})
+        saida.sort(key=lambda s: -s['hoje'])
         hoje = self.atrasos.dia(hoje_em(time.time() - 4 * 3600).isoformat()) or {'linhas': []}
         return {'sentidos': saida, 'atraso_hoje': next((x for x in hoje['linhas'] if x['id'] == h.linhas[i][0]), None)}
 

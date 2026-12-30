@@ -541,11 +541,12 @@ function vistaLinha() {
   if (!dados) return h + `<p class="nota">${esc(erroVista || 'A carregar o percurso…')}</p>`;
   const at = dados.atraso_hoje;
   if (at?.n >= 10) h += `<p class="nota">Hoje, em média: <b>${atrasoTexto(at.media).replace('atrasado', 'de atraso').replace('adiantado', 'de avanço')}</b></p>`;
-  const botao = (s, i) => `<button type="button" class="botao" data-acao="sentido" data-i="${i}" data-k="sentido-${i}" aria-pressed="${i === sentido}">Para ${esc(s.destino)} <small>· ${s.hoje ? plural(s.hoje, 'viagem hoje', 'viagens hoje') : 'hoje não há'}</small></button>`;
+  const botao = (s, i) => `<button type="button" class="botao" data-acao="sentido" data-i="${i}" data-k="sentido-${i}" aria-pressed="${i === sentido}">Para ${esc(s.destino)} <small>${s.inicio ? `desde ${esc(paragens.get(s.inicio)?.nome || s.inicio)} ` : ''}· ${s.hoje ? plural(s.hoje, 'viagem hoje', 'viagens hoje') : 'hoje não há'}</small></button>`;
   const bs = dados.sentidos.map(botao);
   h += `<div class="sentidos">${bs.slice(0, 2).join('')}</div>`;
   if (bs.length > 2) h += `<details data-k="sentidos"${sentido > 1 ? ' open' : ''}><summary>Outros destinos (${bs.length - 2})</summary><div class="sentidos">${bs.slice(2).join('')}</div></details>`;
   const s = dados.sentidos[sentido];
+  if (s?.outros?.length) h += `<p class="nota">Algumas viagens neste sentido têm outro destino: ${s.outros.map(([d, n]) => `${esc(d)} (${n ? plural(n, 'viagem hoje', 'viagens hoje') : 'hoje não há'})`).join(', ')}.</p>`;
   if (s) h += '<h3>Paragens</h3>' + lista(s.paragens.map((i, k) => `<li><a class="item" href="#paragem/${esc(encodeURIComponent(i))}" data-k="p-${k}-${esc(i)}"><span class="ponto"></span><span>${esc(paragens.get(i)?.nome || i)}</span></a></li>`), 'percurso');
   return h;
 }

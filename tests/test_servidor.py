@@ -421,6 +421,10 @@ class Quilometros(unittest.TestCase):
                 b.writestr(n, x)
         self.h = s.Horario(saida.getvalue())
         self.rotas = s.Rotas(self.h, s.Estradas('/nao/existe.json'))
+        app = s.App(lambda *_: b'', self.pasta.name)     # no mapa, a mesma regra: um só sentido, com o outro destino em nota
+        app.horario, app.rotas = self.h, self.rotas
+        x = app.api_linha('2')['sentidos']
+        self.assertEqual([(y['destino'], y['inicio'], y['paragens'], [d for d, _ in y['outros']]) for y in x], [('LESTE', 'A', list('ABCD'), ['RUA C'])])
         for k, m in enumerate((0, 500, 1000, 1500)):
             self.ler('t1', m, as_(12, 2 * k))
         for k, m in enumerate((500, 1000, 1500)):        # a curta perde 1 min entre C e D
