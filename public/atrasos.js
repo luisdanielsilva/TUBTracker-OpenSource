@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s);
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const limpar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const POUCO = 20;                                        // com menos passagens, a média fica marcada como pouco segura
-let paragens = new Map(), nomes = new Map(), dias = [], diaAtual = null, dadosDia = null, grupo = 'linhas', ordem = ['n', -1], media = null, pedido = {dia:0, media:0, viagens:0, perfil:0, ranking:0}, viagemPerfil = null;
+let paragens = new Map(), nomes = new Map(), dias = [], diaAtual = null, dadosDia = null, grupo = 'linhas', ordem = ['n', -1], media = null, pedido = {dia:0, media:0, viagens:0, perfil:0, ranking:0}, viagemPerfil = null, qualidade = null;
 let rk = {periodo:'semana', grupo:'linhas', dia:null, todos:false, r:null};
 
 async function api(caminho, q) {
@@ -166,6 +166,7 @@ function mostrarRanking() {
   $('#r-lista').innerHTML = (rk.todos ? l : l.slice(0, 10)).map((x, k) => {
     const abre = linhas || um, t = [`mais de 5 min de atraso em ${pct(x.tarde)} das ${x.viagens} viagens`];
     if (!um && r.dias > 1) t.push(`${x.dias_tarde} de ${x.dias} ${x.dias === 1 ? 'dia' : 'dias'} com atraso`);
+    if (x.previstas) t.push(`${x.vistas} de ${x.previstas} viagens vistas${poucoVista(x) ? ', <b>poucos dados</b>' : ''}`);
     if (!linhas) t.push(`${x.linhas.length === 1 ? 'linha' : 'linhas'} ${x.linhas.slice(0, 5).map(esc).join(', ')}${x.linhas.length > 5 ? ' e outras' : ''}`, `${sinal(x.face)} face ao habitual nessas linhas`);
     return `<li><span class="lugar">${k + 1}</span><span>${abre ? `<button type="button" data-k="${k}">${nome(x)}</button>` : `<b class="nome">${nome(x)}</b>`}<small>${t.join(' · ')}</small></span>
       <span class="eixo" aria-hidden="true"><i class="${x.tipico >= 0 ? 'perde' : 'ganha'}" style="width:${(Math.abs(x.tipico) / maximo * 100).toFixed(1)}%"></i></span><b>${sinal(x.tipico)}</b></li>`;
@@ -184,9 +185,25 @@ const abrirDia = tentar(async dia => {
   const meu = ++pedido.dia, r = await api('atrasos/dia', {dia});
   if (meu !== pedido.dia) return;
   diaAtual = dia; dadosDia = r; pedido.viagens++;
-  $('#d-dia').value = dia; $('#d-viagens').innerHTML = '';
+  $('#d-dia').value = dia; $('#d-viagens').innerHTML = ''; qualidade = null; $('#d-qualidade').hidden = true;
   mostrarDia();
+  const q = await api('atrasos/qualidade', {dia}).catch(() => null);
+  if (meu !== pedido.dia || !q) return;
+  qualidade = q;
+  mostrarQualidade(); mostrarTabela();
 });
+/* Com menos de metade das viagens vistas, as médias da linha dizem pouco. */
+const poucoVista = x => x.previstas > 0 && x.vistas < x.previstas / 2;
+function mostrarQualidade() {
+  const q = qualidade, g = q.geral, parte = (a, b) => b ? pct(a / b) : '–';
+  $('#d-qualidade').hidden = !g.previstas;
+  $('#q-resumo').innerHTML = [[parte(g.vistas, g.previstas), `das viagens previstas foram vistas (${g.vistas} de ${g.previstas})`], [parte(g.completas, g.vistas), 'das vistas foram seguidas em pelo menos 80% do percurso'],
+    [pct(g.exatas), 'das horas de passagem são exatas']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('');
+  $('#q-linhas').innerHTML = tabela(['Linha', 'Previstas', 'Vistas', 'Completas', 'Horas exatas'], [...q.linhas].filter(x => x.previstas).sort((a, b) => a.vistas / a.previstas - b.vistas / b.previstas || b.previstas - a.previstas)
+    .map(x => [`Linha ${esc(x.id)}${poucoVista(x) ? ' <small>poucos dados</small>' : ''}`, x.previstas, `${x.vistas} (${parte(x.vistas, x.previstas)})`, x.completas, pct(x.exatas)]));
+  $('#q-nota').textContent = `Conta as viagens com partida a partir das ${relogio(q.desde).slice(0, 5)}, quando começou o registo do dia. Uma viagem que não foi vista pode ter sido feita por um autocarro que não transmite a posição: não quer dizer que tenha falhado. `
+    + 'Uma hora é exata quando há duas posições do autocarro com 2 minutos ou menos entre elas; as outras não entram nas médias.' + (q.sem_viagem ? ` Neste dia, ${q.sem_viagem} autocarros andaram também sem viagem atribuída.` : '');
+}
 function mostrarDia() {
   const k = dias.findIndex(d => d.dia === diaAtual), g = dadosDia.geral;
   $('#d-antes').disabled = k < 1 && !dias.some(d => d.dia < diaAtual); $('#d-depois').disabled = !dias.some(d => d.dia > diaAtual);
@@ -203,7 +220,7 @@ function mostrarTabela() {
     .sort((a, b) => sentido * (campo === 'id' ? NOME[grupo](a.id)[0].localeCompare(NOME[grupo](b.id)[0], 'pt', {numeric:true}) : valor(a) - valor(b)) || b.n - a.n);
   const cab = [['id', {linhas:'Linha', paragens:'Paragem', veiculos:'Autocarro'}[grupo]], ['media', 'Atraso médio'], ['pontuais', 'À hora'], ['viagens', 'Viagens'], ['n', 'Passagens']];
   $('#d-tabela').innerHTML = `<table><thead><tr>${cab.map(([c, t]) => `<th scope="col"${c === campo ? ` aria-sort="${sentido > 0 ? 'ascending' : 'descending'}"` : ''}><button type="button" data-ordem="${c}">${t}${c === campo ? (sentido > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${
-    linhas.slice(0, 200).map(r => { const [a, b] = NOME[grupo](r.id); return `<tr><td><button type="button" data-abrir="${esc(r.id)}">${esc(a)}</button>${b ? ` <small>${esc(b)}</small>` : ''}</td><td>${sinal(r.media)}</td><td>${pct(r.pontuais)}</td><td>${r.viagens}</td><td>${r.n}</td></tr>`; }).join('')}</tbody></table>`
+    linhas.slice(0, 200).map(r => { const [a, b] = NOME[grupo](r.id), q = grupo === 'linhas' && qualidade?.linhas.find(x => x.id === r.id); return `<tr><td><button type="button" data-abrir="${esc(r.id)}">${esc(a)}</button>${b ? ` <small>${esc(b)}</small>` : ''}</td><td>${sinal(r.media)}</td><td>${pct(r.pontuais)}</td><td>${r.viagens}${q?.previstas ? ` <small>de ${q.previstas}</small>` : ''}</td><td>${r.n}</td></tr>`; }).join('')}</tbody></table>`
     + (linhas.length > 200 ? `<p class="nota">A mostrar 200 de ${linhas.length}. Usa o filtro para ver as outras.</p>` : linhas.length ? '' : '<p class="nota">Nada encontrado.</p>');
 }
 const verViagens = tentar(async (coluna, id) => {
@@ -212,8 +229,8 @@ const verViagens = tentar(async (coluna, id) => {
   $('#d-viagens').innerHTML = `<h3 tabindex="-1">${esc(NOME[coluna === 'linha' ? 'linhas' : 'veiculos'](id)[0])}, ${esc(data(diaAtual, {day:'numeric', month:'long'}))}: ${r.viagens.length} viagens</h3>` + r.viagens.map(v => {
     const p = v.paragens[0];
     return `<details><summary>${p ? relogio(p[1]).slice(0, 5) : ''} · ${coluna === 'linha' ? '' : 'linha ' + esc(v.linha) + ' '}para ${esc(v.destino)} · autocarro ${esc(v.veiculo)} · ${v.n ? sinal(v.media) : 'sem média'}</summary><button type="button" class="botao" data-viagem="${esc(v.viagem)}" data-linha="${esc(v.linha)}" data-hora="${p ? relogio(p[1]).slice(0, 5) : ''}">Ver onde perdeu tempo</button>${
-      tabela(['Paragem', 'Horário', 'Passou', 'Diferença'], v.paragens.map(([id, a, b, k]) => [esc(nomeParagem(id)), relogio(a).slice(0, 5), relogio(b), sinal(b - a) + (k ? '' : ' *')]))}</details>`;
-  }).join('') + '<p class="nota">* Primeira paragem: é a hora a que o autocarro foi visto lá, não a que saiu. Não entra nas médias.</p>';
+      tabela(['Paragem', 'Horário', 'Passou', 'Diferença'], v.paragens.map(([id, a, b, k, boa = 1]) => [esc(nomeParagem(id)), relogio(a).slice(0, 5), (boa ? '' : '≈ ') + relogio(b), sinal(b - a) + (k ? '' : ' *')]))}</details>`;
+  }).join('') + '<p class="nota">* Primeira paragem: é a hora a que o autocarro foi visto lá, não a que saiu. Não entra nas médias.<br>≈ Hora pouco certa, por falta de sinal. Também não entra.</p>';
   $('#d-viagens h3').focus();
 });
 

@@ -390,12 +390,44 @@ class Quilometros(unittest.TestCase):
         self.assertIsNone(x('2', as_(17)))
         self.assertIsNone(s.Atrasos('/nao/existe').dias())
 
+    def test_qualidade(self):
+        for hora, m in ((0, 0), (60, 300), (120, 600), (420, 1100), (480, 1500)):          # 5 minutos sem sinal antes de C
+            self.ler('t1', m, as_(12, 0, hora))
+        self.assertEqual(self.ver('SELECT paragem, falha FROM passagens ORDER BY ordem'), [('A', 0), ('B', 60), ('C', 300), ('D', 60)])
+        self.ler('t2', 520, as_(12, 30))
+        self.ler('t2', 495, as_(12, 31), seq=1, situacao=1)       # diz-se parado em A, a 495 m
+        self.assertEqual(self.ver("SELECT count(*) FROM passagens p JOIN viagens v ON v.id = p.id_viagem WHERE viagem = 't2' AND p.paragem = 'A'"), [(0,)])
+        a = s.Atrasos(os.path.join(self.pasta.name, 'registo.db'))
+        self.assertEqual(a.dia('2026-12-30')['geral']['n'], 3)    # B e D de t1, B de t2: C não entra
+        self.assertEqual([x[4] for x in a.viagens('2026-12-30', 'linha', '2')['viagens'][0]['paragens']], [1, 1, 0, 1])
+        previstas = self.ver("SELECT viagem, linha, partida FROM previstas WHERE dia = '2026-12-30'")
+        self.assertIn(('t1', '2', as_(12)), previstas)
+        q = a.qualidade('2026-12-30', as_(23))
+        l = next(x for x in q['linhas'] if x['id'] == '2')
+        depois = sum(x[1] == '2' and as_(12) <= x[2] <= as_(23) for x in previstas)
+        self.assertEqual((l['previstas'], l['vistas'], l['completas'], l['exatas']), (depois, 2, 0, .75))
+        self.assertEqual(self.ver("SELECT count(*) FROM previstas WHERE dia = '2026-12-29'"), [(0,)])
+        # sem viagem conhecida: guarda-se a posição, mas não a de quem está parado
+        for k, m in enumerate((0, 5, 400)):
+            t = as_(14, k)
+            v = s.ler_feed(feed(t, veiculo('99', 'desconhecida', LAT, LON + m / s.MX, t, 1, 2)))[2]
+            self.r.receber(self.h, self.rotas, v, t)
+        self.assertEqual(self.ver('SELECT veiculo, hora, viagem FROM sem_viagem'), [('99', as_(14), 'desconhecida'), ('99', as_(14, 2), 'desconhecida')])
+        # uma base de dados antiga fica com a mesma qualidade
+        antes = self.ver('SELECT id_viagem, ordem, falha FROM passagens ORDER BY 1, 2')
+        with self.r.bd:
+            self.r.bd.execute('ALTER TABLE passagens DROP COLUMN falha')
+        self.r.bd.close()
+        self.abrir()
+        self.r.receber(self.h, self.rotas, [], as_(15))
+        self.assertEqual(self.ver('SELECT id_viagem, ordem, falha FROM passagens ORDER BY 1, 2'), antes)
+
     def test_ranking(self):
         with self.r.bd:
             def viagem(dia, veiculo, linha, destino, atraso, vistas=3):
                 i = self.r.bd.execute("""INSERT INTO viagens (dia, veiculo, viagem, linha, destino, inicio, fim, leituras, m_rota, m_estimados, m_previstos, s_andar, m_antes, s_antes, n_paragens)
                     VALUES (?, ?, ?, ?, ?, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4)""", (dia, veiculo, f'v{self.r.bd.total_changes}', linha, destino)).lastrowid
-                self.r.bd.executemany('INSERT INTO passagens VALUES (?, ?, ?, ?, 0, ?)', [(i, k, 'ABCD'[k], 100000 + atraso, 100000) for k in range(1, vistas + 1)])
+                self.r.bd.executemany('INSERT INTO passagens (id_viagem, ordem, paragem, hora, s_parado, previsto, falha) VALUES (?, ?, ?, ?, 0, ?, 60)', [(i, k, 'ABCD'[k], 100000 + atraso, 100000) for k in range(1, vistas + 1)])
             for k in range(12):                          # segunda 28 e terça 29: a linha 2 sempre 10 min tarde, a 9 quase sempre a horas
                 viagem(f'2026-12-{28 + k % 2}', '77', '2', 'LESTE', 600)
                 viagem(f'2026-12-{28 + k % 2}', '88', '9', 'X', 3500 if k < 2 else 0)
@@ -404,14 +436,14 @@ class Quilometros(unittest.TestCase):
             viagem('2026-12-28', '77', '9', 'X', 3000, vistas=1)      # vista só em parte
             viagem('2026-12-27', '77', '9', 'X', 3000)                # domingo: é da semana anterior
         a = s.Atrasos(os.path.join(self.pasta.name, 'registo.db'))
-        r = a.ranking(self.h, 'semana', '2026-12-30', 'linhas')
+        r = a.ranking(self.h, 'semana', '2026-12-30', 'linhas', as_(20))
         self.assertEqual((r['inicio'], r['fim'], r['viagens'], r['dias'], r['fora']), ('2026-12-28', '2027-01-03', 25, 2, 0))
         self.assertEqual([(x['id'], x['destino'], x['viagens'], x['tipico'], x['tarde'], x['dias_tarde'], x['dias']) for x in r['lista']],
                          [('2', 'LESTE', 13, 600, 1.0, 2, 2), ('9', 'X', 12, 0, 0.167, 0, 2)])
-        r = a.ranking(self.h, 'semana', '2026-12-30', 'veiculos')
+        r = a.ranking(self.h, 'semana', '2026-12-30', 'veiculos', as_(20))
         self.assertEqual(([(x['id'], x['linhas'], x['face']) for x in r['lista']], r['fora']), ([('77', ['2'], 0), ('88', ['9'], 0)], 1))
-        self.assertEqual([a.ranking(self.h, 'mes', x, 'linhas')[k] for x, k in (('2026-12-30', 'inicio'), ('2026-12-30', 'fim'), ('2027-02-10', 'fim'))], ['2026-12-01', '2026-12-31', '2027-02-28'])
-        self.assertEqual(a.ranking(self.h, 'dia', '2026-12-28', 'linhas')['viagens'], 13)
+        self.assertEqual([a.ranking(self.h, 'mes', x, 'linhas', as_(20))[k] for x, k in (('2026-12-30', 'inicio'), ('2026-12-30', 'fim'), ('2027-02-10', 'fim'))], ['2026-12-01', '2026-12-31', '2027-02-28'])
+        self.assertEqual(a.ranking(self.h, 'dia', '2026-12-28', 'linhas', as_(20))['viagens'], 13)
 
     def test_onde_se_perde_tempo(self):
         # Horário: 2 min por troço de 500 m. O autocarro sai 1 min tarde, faz B-C em 4 min e C-D em 1 min.
@@ -451,6 +483,8 @@ class Quilometros(unittest.TestCase):
         for k, m in enumerate((0, 500, 1000, 1500)):
             self.ler('t1', m, as_(12, 2 * k))
         for k, m in enumerate((500, 1000, 1500)):        # a curta perde 1 min entre C e D
+            if k == 2:
+                self.ler('curta', 1250, as_(13, 3, 30))
             self.ler('curta', m, as_(13, 2 * k + (k == 2)))
         r = s.Atrasos(os.path.join(self.pasta.name, 'registo.db')).perfil(self.h, self.rotas, '2', None, 'distancia', None, None, 90, None, None, as_(20))
         self.assertEqual(([(x['id'], x['destino'], x['inicio']) for x in r['sentidos']], r['viagens'], r['inteiras']), ([('0', 'LESTE', 'A')], 2, 1))

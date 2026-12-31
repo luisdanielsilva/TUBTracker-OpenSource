@@ -1086,6 +1086,7 @@ CREATE TABLE IF NOT EXISTS passagens (        -- quando passou em cada paragem e
   id_viagem INTEGER NOT NULL REFERENCES viagens(id), ordem INTEGER NOT NULL, paragem TEXT NOT NULL,
   hora INTEGER NOT NULL, s_parado INTEGER NOT NULL,
   previsto INTEGER,                           -- a hora do horário oficial nesse dia
+  falha INTEGER,                              -- s entre as duas leituras que dão a hora: quanto maior, menos certa; INCERTA se estiver errada
   PRIMARY KEY (id_viagem, ordem)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS leituras (         -- cada posição recebida; lat e lon multiplicadas por 100000
   id_viagem INTEGER NOT NULL REFERENCES viagens(id), hora INTEGER NOT NULL, lat INTEGER NOT NULL, lon INTEGER NOT NULL,
@@ -1099,11 +1100,19 @@ CREATE TABLE IF NOT EXISTS trocos_vistos (troco TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS resumo_dias (      -- atrasos dos dias já acabados, por linha e hora do horário
   dia TEXT NOT NULL, linha TEXT NOT NULL, hora INTEGER NOT NULL, n INTEGER NOT NULL, soma INTEGER NOT NULL, pontuais INTEGER NOT NULL,
   PRIMARY KEY (dia, linha, hora)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS previstas (        -- as viagens do horário oficial em cada dia, para se saber sempre o que faltou
+  dia TEXT NOT NULL, viagem TEXT NOT NULL, linha TEXT NOT NULL, direcao TEXT NOT NULL, destino TEXT NOT NULL,
+  partida INTEGER NOT NULL, chegada INTEGER NOT NULL, n_paragens INTEGER NOT NULL, PRIMARY KEY (dia, viagem)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sem_viagem (       -- autocarros que a TUB mostra sem viagem conhecida; lat e lon multiplicadas por 100000
+  veiculo TEXT NOT NULL, hora INTEGER NOT NULL, lat INTEGER NOT NULL, lon INTEGER NOT NULL, viagem TEXT NOT NULL, PRIMARY KEY (veiculo, hora)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS viagens_linha ON viagens (linha, dia);
 CREATE INDEX IF NOT EXISTS passagens_paragem ON passagens (paragem);
 '''
 ESTADO = ('dia', 'veiculo', 'viagem', 'linha', 'destino', 'inicio', 'fim', 'leituras', 'm_rota', 'm_estimados', 'm_previstos', 's_andar', 'm_antes', 's_antes',
           'n_paragens', 'pos', 'hora_pos', 'fora', 'x', 'y', 'hora_xy')
+
+
+FALHA_BOA, INCERTA = 120, 99999                          # s: até aqui a hora de passagem entra nas contas; marca de hora errada
 
 
 def trocos_da_rota(traco):
@@ -1138,7 +1147,8 @@ class Registo:
     Os metros contam-se ao longo do percurso. São estimados quando o autocarro sai dele (linha reta entre leituras)
     ou quando o sinal falha mais de 3 minutos. Fica tudo em dados/registo.db, que nunca é servido pelo site.
     """
-    FALHA, PARADO, MAXIMO = 180, 15, 30                  # s sem sinal; m que não contam como andar; m/s impossíveis
+    FALHA, PARADO, MAXIMO, PERTO = 180, 15, 30, 100      # s sem sinal; m que não contam como andar; m/s impossíveis; m até à paragem onde se diz parado
+    planeado = None
 
     def __init__(self, caminho):
         self.bd = sqlite3.connect(caminho, timeout=30, check_same_thread=False)
@@ -1149,14 +1159,18 @@ class Registo:
         if 'previsto' not in {x['name'] for x in self.bd.execute('PRAGMA table_info(passagens)')}:      # base de dados de antes dos atrasos
             with self.bd:
                 self.bd.execute('ALTER TABLE passagens ADD COLUMN previsto INTEGER')
-        self.dias, self.ultima, self.nomes, self.trocos = {}, {}, None, {}
+        if 'falha' not in {x['name'] for x in self.bd.execute('PRAGMA table_info(passagens)')}:         # de antes de se medir a qualidade
+            with self.bd:
+                self.bd.execute('ALTER TABLE passagens ADD COLUMN falha INTEGER')
+                self.bd.execute('DELETE FROM resumo_dias')       # só contas feitas: voltam a fazer-se sozinhas, já com a regra nova
+        self.dias, self.ultima, self.nomes, self.trocos, self.soltos = {}, {}, None, {}, {}
 
     def _dia(self, dia):
         if dia not in self.dias:
             self.dias[dia] = {}
             for l in self.bd.execute('SELECT * FROM viagens WHERE dia = ?', (dia,)).fetchall():
                 r = dict(l)
-                r['paragens'] = {p['ordem']: [p['hora'], p['s_parado']] for p in self.bd.execute('SELECT * FROM passagens WHERE id_viagem = ?', (r['id'],))}
+                r['paragens'] = {p['ordem']: [p['hora'], p['s_parado'], p['falha']] for p in self.bd.execute('SELECT * FROM passagens WHERE id_viagem = ?', (r['id'],))}
                 self.dias[dia][r['veiculo'], r['viagem']] = r
                 if r['fim'] > self.ultima.get(r['veiculo'], {'fim': 0})['fim']:
                     self.ultima[r['veiculo']] = r
@@ -1172,6 +1186,9 @@ class Registo:
                     self.bd.executemany('INSERT INTO paragens VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET nome = excluded.nome', [(i, p[0]) for i, p in h.paragens.items()])
                     self._trocos_novos(h, rotas)
                     self._previstos_em_falta(h)
+                    self._falhas_em_falta(h, rotas)
+                if self.planeado != (h.versao, hoje_em(hora_feed)):
+                    self._planear(h, hora_feed)
                 for x in veiculos:
                     self._veiculo(h, rotas, x, hora_feed)
             self.nomes = h.versao
@@ -1196,6 +1213,54 @@ class Registo:
             if v and ordem < len(v.paragens) and v.paragens[ordem] == paragem:
                 self.bd.execute('UPDATE passagens SET previsto = ? WHERE id_viagem = ? AND ordem = ?', (previsto(v, dia, ordem), i, ordem))
 
+    def _falhas_em_falta(self, h, rotas):
+        """Mede a qualidade das passagens guardadas antes de se fazer essa conta, a partir das leituras."""
+        grupos = defaultdict(list)
+        for i, viagem, k, hora in self.bd.execute('SELECT v.id, v.viagem, p.ordem, p.hora FROM passagens p JOIN viagens v ON v.id = p.id_viagem WHERE p.falha IS NULL ORDER BY 1, 3'):
+            grupos[i, viagem].append((k, hora))
+        for (i, viagem), passos in grupos.items():
+            v = h.viagens.get(viagem)
+            sitios = rotas.rota(v.padrao)[1] if v else None
+            leituras = [tuple(x) for x in self.bd.execute('SELECT hora, pos, parado_em FROM leituras WHERE id_viagem = ? ORDER BY hora', (i,))]
+            certas, paradas = [t for t, p, _ in leituras if p is not None], {(t, e): p for t, p, e in leituras if e is not None}
+            notas = {}
+            for k, hora in passos:
+                j = bisect.bisect_left(certas, hora)
+                notas[k] = certas[j] - certas[j - 1] if 0 < j < len(certas) else 0 if certas and hora == certas[0] else INCERTA
+                if (hora, k) in paradas and sitios and k < len(sitios):
+                    p = paradas[hora, k]
+                    if p is None or abs(p - sitios[k]) > self.PERTO:
+                        notas[k] = INCERTA
+            boas = [(k, hora) for k, hora in passos if notas[k] != INCERTA]
+            for (k, a), (l, b) in zip(boas, boas[1:]):
+                if b < a:
+                    notas[k] = notas[l] = INCERTA
+            self.bd.executemany('UPDATE passagens SET falha = ? WHERE id_viagem = ? AND ordem = ?', [(n, i, k) for k, n in notas.items()])
+
+    def _planear(self, h, agora):
+        """Guarda as viagens previstas para hoje (e para ontem, se houve registo e ainda faltarem)."""
+        hoje = hoje_em(agora)
+        for d in (hoje - dt.timedelta(1), hoje):
+            dia = d.isoformat()
+            if self.bd.execute('SELECT 1 FROM previstas WHERE dia = ? LIMIT 1', (dia,)).fetchone() or (
+                    d != hoje and not self.bd.execute('SELECT 1 FROM viagens WHERE dia = ? LIMIT 1', (dia,)).fetchone()):
+                continue
+            ativos, zero = h.ativos(d), inicio_dia(d)
+            self.bd.executemany('INSERT INTO previstas VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+                (dia, v.id, h.linhas[v.linha][0], v.direcao, v.destino, zero + v.part[0], zero + v.cheg[-1], len(v.paragens)) for v in h.viagens.values() if v.servico in ativos])
+        self.planeado = (h.versao, hoje)
+
+    def _solto(self, x, quem, hora):
+        """Um autocarro sem viagem conhecida: guarda onde anda, sem repetir quando está parado."""
+        lat, lon = x.get('p', {}).get('lat'), x.get('p', {}).get('lon')
+        if lat is None or lon is None:
+            return
+        xy, antes = metros(lat, lon), self.soltos.get(quem)
+        if antes and (hora <= antes[0] or (hora - antes[0] < 900 and math.dist(xy, antes[1]) < 30)):
+            return
+        self.soltos[quem] = (hora, xy)
+        self.bd.execute('INSERT OR IGNORE INTO sem_viagem VALUES (?, ?, ?, ?, ?)', (quem, hora, round(lat * 1e5), round(lon * 1e5), x.get('v', {}).get('viagem') or ''))
+
     def resumir(self, agora):
         """Fecha as contas dos dias acabados, para os gráficos de meses não terem de ler tudo."""
         limite = (hoje_em(agora - 6 * 3600) - dt.timedelta(1)).isoformat()                 # um dia de serviço acaba na madrugada seguinte
@@ -1219,10 +1284,10 @@ class Registo:
 
     def _veiculo(self, h, rotas, x, hora_feed):
         v = h.viagens.get(x.get('v', {}).get('viagem'))
-        if v is None:
-            return
         c, hora = x.get('c', {}), x.get('hora') or hora_feed
         quem = c.get('nome') or c.get('id') or x['entidade']
+        if v is None:
+            return self._solto(x, quem, hora)
         dia = dia_da_viagem(v, x['v'].get('data'), hora).isoformat()
         do_dia, xy = self._dia(dia), metros(x['p']['lat'], x['p']['lon'])
         traco, sitios = rotas.rota(v.padrao)
@@ -1230,7 +1295,7 @@ class Registo:
         if r is not None and hora <= r['fim']:
             return                                       # a mesma leitura nunca conta duas vezes
         antes, passou = dict(r['paragens']) if r else {}, hora - r['fim'] if r else 0
-        pos_antes = r['pos'] if r else None
+        pos_antes, hora_antes = (r['pos'], r['hora_pos']) if r else (None, hora)
         antes = {k: tuple(p) for k, p in antes.items()}
         if r is None:
             r = do_dia[quem, v.id] = self._comecar(h, v, dia, quem, hora, xy, traco, sitios, ordem)
@@ -1240,16 +1305,18 @@ class Registo:
         parado = ordem if x.get('situacao') == 1 and ordem is not None else None
         if parado is not None and math.dist(xy, metros(*h.paragens[v.paragens[parado]][1:])) > 50:
             parado = None
+        if parado is not None and (r['fora'] or abs(r['pos'] - sitios[parado]) > self.PERTO):
+            parado = None                                # o percurso passa ali duas vezes e a TUB confundiu-as
         if parado is not None:
             # Cada leitura parado vale o tempo desde a anterior. Numa passagem só é um palpite; na média de muitas dá certo.
-            r['paragens'].setdefault(parado, [hora, 0])[1] += min(passou, self.FALHA)
+            r['paragens'].setdefault(parado, [hora, 0, hora - hora_antes])[1] += min(passou, self.FALHA)
         self.ultima[quem] = r
         valores = [r[k] for k in ESTADO]
         if 'id' in r:
             self.bd.execute(f'UPDATE viagens SET {", ".join(k + " = ?" for k in ESTADO)} WHERE id = ?', valores + [r['id']])
         else:
             r['id'] = self.bd.execute(f'INSERT INTO viagens ({", ".join(ESTADO)}) VALUES ({", ".join("?" * len(ESTADO))})', valores).lastrowid
-        self.bd.executemany('INSERT OR REPLACE INTO passagens (id_viagem, ordem, paragem, hora, s_parado, previsto) VALUES (?, ?, ?, ?, ?, ?)',
+        self.bd.executemany('INSERT OR REPLACE INTO passagens (id_viagem, ordem, paragem, hora, s_parado, falha, previsto) VALUES (?, ?, ?, ?, ?, ?, ?)',
                             [(r['id'], k, v.paragens[k], *p, previsto(v, dia, k)) for k, p in r['paragens'].items() if antes.get(k) != tuple(p)])
         self.bd.execute('INSERT OR IGNORE INTO leituras VALUES (?, ?, ?, ?, ?, ?)', (r['id'], hora, round(x['p']['lat'] * 1e5), round(x['p']['lon'] * 1e5),
                                                                                   None if r['fora'] else round(r['pos']), parado))
@@ -1270,7 +1337,7 @@ class Registo:
         if certo:
             k = min(range(len(sitios)), key=lambda k: abs(sitios[k] - pos))
             if abs(sitios[k] - pos) <= 30:
-                r['paragens'][k] = [hora, 0]
+                r['paragens'][k] = [hora, 0, 0]
         a = self.ultima.get(quem)
         if a and 0 <= hora - a['fim'] <= 1800:           # entre viagens só se sabe a linha reta
             r['s_antes'] = hora - a['fim']
@@ -1291,7 +1358,7 @@ class Registo:
             for k, p in enumerate(sitios):
                 folga = 30 if k == len(sitios) - 1 else 0        # na última, o autocarro pode ficar uns metros antes
                 if r['pos'] < p <= pos + folga and k not in r['paragens']:
-                    r['paragens'][k] = [round(r['hora_pos'] + (hora - r['hora_pos']) * min(1, (p - r['pos']) / d if d else 1)), 0]
+                    r['paragens'][k] = [round(r['hora_pos'] + (hora - r['hora_pos']) * min(1, (p - r['pos']) / d if d else 1)), 0, hora - r['hora_pos']]
         else:                                            # fora do percurso, ou a voltar a ele
             d = math.hypot(xy[0] - r['x'], xy[1] - r['y'])
             if d <= self.PARADO or d > self.MAXIMO * (hora - r['hora_xy']):
@@ -1322,7 +1389,7 @@ PONTUAL = 120                                            # s: até 2 minutos par
 # A primeira paragem não conta (o autocarro espera lá pela hora de sair) nem os atrasos de mais de uma hora, que são enganos.
 CEDO, TARDE = -3600, 7200                 # fora disto é engano; ao fim da tarde há mesmo atrasos de mais de uma hora
 _ATRASOS = f'''FROM passagens p JOIN viagens v ON v.id = p.id_viagem WHERE p.previsto IS NOT NULL AND p.ordem > 0
-    AND p.hora - p.previsto BETWEEN {CEDO} AND {TARDE}'''
+    AND p.falha <= {FALHA_BOA} AND p.hora - p.previsto BETWEEN {CEDO} AND {TARDE}'''
 
 
 class Conta:
@@ -1444,12 +1511,13 @@ class Atrasos:
 
         def fazer(bd):
             saida = {}
-            for i, viagem, linha, destino, veiculo, k, paragem, quando, hora in bd.execute(
-                    f'''SELECT v.id, v.viagem, v.linha, v.destino, v.veiculo, p.ordem, p.paragem, p.previsto, p.hora FROM viagens v JOIN passagens p ON p.id_viagem = v.id
+            for i, viagem, linha, destino, veiculo, k, paragem, quando, hora, falha in bd.execute(
+                    f'''SELECT v.id, v.viagem, v.linha, v.destino, v.veiculo, p.ordem, p.paragem, p.previsto, p.hora, p.falha FROM viagens v JOIN passagens p ON p.id_viagem = v.id
                     WHERE v.dia = ? AND v.{coluna} = ? AND p.previsto IS NOT NULL ORDER BY v.inicio, v.id, p.ordem''', (dia, valor)):
                 v = saida.setdefault(i, {'viagem': viagem, 'linha': linha, 'destino': destino, 'veiculo': veiculo, 'paragens': [], 'conta': Conta()})
-                v['paragens'].append([paragem, quando, hora, k])
-                if k and CEDO <= hora - quando <= TARDE:
+                boa = falha is not None and falha <= FALHA_BOA
+                v['paragens'].append([paragem, quando, hora, k, int(boa)])
+                if k and boa and CEDO <= hora - quando <= TARDE:
                     v['conta'].um(hora - quando)
             return {'viagens': [{**v, **v['conta'].ver(), 'conta': None} for v in saida.values()]}
         return self._ler(('viagens', dia, coluna, valor), 60, fazer)
@@ -1509,7 +1577,7 @@ class Atrasos:
                 filtro, valores = filtro + ' AND v.dia = ?', valores + [dia]
             grupos = {}
             for i, d, vg, np, k, p, real, plano in bd.execute(f'''SELECT v.id, v.dia, v.viagem, v.n_paragens, p.ordem, p.paragem, p.hora, p.previsto
-                    FROM viagens v JOIN passagens p ON p.id_viagem = v.id WHERE {filtro} AND p.previsto IS NOT NULL ORDER BY v.id, p.ordem''', valores):
+                    FROM viagens v JOIN passagens p ON p.id_viagem = v.id WHERE {filtro} AND p.previsto IS NOT NULL AND (p.ordem = 0 OR p.falha <= {FALHA_BOA}) ORDER BY v.id, p.ordem''', valores):
                 grupos.setdefault((i, d, vg, np), []).append((k, p, real, plano))
             for (_, d, vg, np), passos in grupos.items():
                 v, plano = h.viagens.get(vg), {k: x for k, _, _, x in passos}
@@ -1573,10 +1641,43 @@ class Atrasos:
                                   'n_delta': len(deltas[k]), 'real': media(reais_s[k]), 'previsto': media(planos_s[k])} for k, p in enumerate(paragens)]}
         return self._ler(('perfil', h.versao, linha, sentido, base, hora, tipo, dias, dia, viagem, desde), 120, fazer)
 
+    def cobertura(self, bd, inicio, fim, agora):
+        """{(dia, linha, direção): [previstas, vistas]}. Num dia começado a meio, só conta a partir da primeira leitura."""
+        return {(d, l, x): (n, v) for d, l, x, n, v in bd.execute('''SELECT q.dia, q.linha, q.direcao, count(*), count(v.viagem) FROM previstas q
+            JOIN (SELECT dia, min(inicio) AS desde FROM viagens WHERE dia BETWEEN :a AND :b GROUP BY dia) d ON d.dia = q.dia
+            LEFT JOIN (SELECT DISTINCT dia, viagem FROM viagens WHERE dia BETWEEN :a AND :b) v ON v.dia = q.dia AND v.viagem = q.viagem
+            WHERE q.dia BETWEEN :a AND :b AND q.partida BETWEEN d.desde AND :agora GROUP BY 1, 2, 3''', {'a': inicio, 'b': fim, 'agora': agora - 900})}
+
+    def qualidade(self, dia, agora):
+        """Até que ponto os dados de um dia são de fiar, por linha: viagens previstas, vistas, completas e parte das horas que são exatas."""
+        def fazer(bd):
+            linhas = defaultdict(lambda: [0] * 5)        # previstas, vistas, completas, passagens boas, passagens
+            for (_, l, _), (n, v) in self.cobertura(bd, dia, dia, agora).items():
+                linhas[l][0] += n
+                linhas[l][1] += v
+            melhor = {}
+            for l, vg, np, boas, todas in bd.execute(f'''SELECT v.linha, v.viagem, v.n_paragens, sum(p.falha <= {FALHA_BOA}), count(*) FROM viagens v JOIN passagens p ON p.id_viagem = v.id
+                    WHERE v.dia = ? AND p.ordem > 0 GROUP BY v.id''', (dia,)):
+                linhas[l][3] += boas or 0
+                linhas[l][4] += todas
+                melhor[l, vg] = max(melhor.get((l, vg), 0), (boas or 0) / max(np - 1, 1))
+            contam = {x[0] for x in bd.execute('''SELECT viagem FROM previstas WHERE dia = :d AND partida BETWEEN (SELECT min(inicio) FROM viagens WHERE dia = :d) AND :a''', {'d': dia, 'a': agora - 900})}
+            for (l, vg), parte in melhor.items():
+                linhas[l][2] += parte >= .8 and vg in contam
+
+            def ver(x):
+                return {'previstas': x[0], 'vistas': x[1], 'completas': x[2], 'exatas': round(x[3] / x[4], 3) if x[4] else None}
+            desde, ate = bd.execute('SELECT min(inicio), max(fim) FROM viagens WHERE dia = ?', (dia,)).fetchone()
+            zero = inicio_dia(dt.date.fromisoformat(dia))
+            soltos = bd.execute('SELECT count(DISTINCT veiculo) FROM sem_viagem WHERE hora BETWEEN ? AND ?', (zero + 4 * 3600, zero + 28 * 3600)).fetchone()[0]
+            return {'dia': dia, 'desde': desde, 'ate': ate, 'sem_viagem': soltos, 'geral': ver([sum(x) for x in zip(*linhas.values())] or [0] * 5),
+                    'linhas': [{'id': l, **ver(x)} for l, x in linhas.items()]}
+        return self._ler(('qualidade', dia), 120, fazer)
+
     MUITO = 300                                          # acima de 5 minutos, uma viagem conta como atrasada no ranking
     MINIMO = {'dia': 3, 'semana': 10, 'mes': 20}         # com menos viagens não entra no ranking
 
-    def ranking(self, h, periodo, dia, grupo):
+    def ranking(self, h, periodo, dia, grupo, agora):
         """Linhas (por sentido) ou autocarros, do mais ao menos atrasado. Cada viagem vale o mesmo: conta o seu atraso médio.
         A ordem é a da mediana das viagens, para que uma só viagem desastrosa não leve ninguém ao topo."""
         d = dt.date.fromisoformat(dia)
@@ -1606,6 +1707,9 @@ class Atrasos:
                 das_linhas[x[1]].append(x[3])
                 grupos[x[1] if grupo == 'linhas' else x[2]].append(x)
             das_linhas = {k: _mediana(x) for k, x in das_linhas.items()}
+            cobertas = defaultdict(lambda: [0, 0])
+            for (_, l, x), c in self.cobertura(bd, inicio.isoformat(), fim.isoformat(), agora).items():
+                cobertas[l, x] = [a + b for a, b in zip(cobertas[l, x], c)]
             lista = []
             for k, xs in grupos.items():
                 if len(xs) < self.MINIMO[periodo]:
@@ -1616,7 +1720,7 @@ class Atrasos:
                 r = {'id': k, 'viagens': len(xs), 'tipico': round(_mediana([x[3] for x in xs])), 'media': round(sum(x[3] for x in xs) / len(xs)),
                      'tarde': round(sum(x[3] > self.MUITO for x in xs) / len(xs), 3), 'dias': len(por_dia), 'dias_tarde': sum(_mediana(x) > self.MUITO for x in por_dia.values())}
                 if grupo == 'linhas':
-                    r.update(id=k[0], sentido=k[1], destino=nomes.get(k, k[1]))
+                    r.update(id=k[0], sentido=k[1], destino=nomes.get(k, k[1]), previstas=cobertas[k][0], vistas=cobertas[k][1])
                 else:                                    # quem só faz linhas difíceis parece pior do que é
                     r.update(linhas=[n for n, _ in Counter(x[1][0] for x in xs).most_common()], face=round(_mediana([x[3] - das_linhas[x[1]] for x in xs])))
                 lista.append(r)
@@ -1661,7 +1765,7 @@ def ha_servico(h, agora):
     return False
 
 
-# Relatórios: python3 servidor.py --quilometros | --viagens | --paragens | --transito [dia] [--csv]
+# Relatórios: python3 servidor.py --quilometros | --viagens | --paragens | --transito | --qualidade [dia] [--csv]
 _KM = 'round((m_rota + m_estimados) / 1000, 2) AS km, round(m_estimados / 1000, 2) AS "km estimados"'
 RELATORIOS = {
     '--quilometros': '''SELECT veiculo AS autocarro, round(sum(m_rota + m_estimados) / 1000, 2) AS km, round(sum(m_estimados) / 1000, 2) AS "km estimados",
@@ -1710,6 +1814,11 @@ def relatorio(nome, args):
         bd.create_function('hora', 1, lambda t: dt.datetime.fromtimestamp(t, LISBOA).strftime('%H:%M:%S'))
         if nome == '--transito':
             cab, linhas = transito(bd, dia)
+        elif nome == '--qualidade':
+            q = Atrasos(caminho).qualidade(dia, time.time()) or {'linhas': []}
+            cab = ['linha', 'viagens previstas', 'vistas', 'completas', '% vistas', '% horas exatas']
+            linhas = [(x['id'], x['previstas'], x['vistas'], x['completas'], round(100 * x['vistas'] / x['previstas']) if x['previstas'] else None,
+                       None if x['exatas'] is None else round(100 * x['exatas'])) for x in sorted(q['linhas'] + ([{'id': 'TODAS', **q['geral']}] if q['linhas'] else []), key=lambda x: -x['previstas'])]
         else:
             c = bd.execute(RELATORIOS[nome], {'dia': dia})
             cab, linhas = [x[0] for x in c.description], c.fetchall()
@@ -1907,7 +2016,9 @@ class App:
             viagem = q.get('viagem') if dia else None
             return a.perfil(h, rotas, linha, q.get('sentido'), q.get('base', 'distancia'), hora, q.get('tipo') or None, dias, dia, viagem or None, time.time())
         if i == 'ranking' and dia and q.get('periodo') in a.MINIMO and q.get('grupo') in ('linhas', 'veiculos'):
-            return a.ranking(self._tudo()[0], q['periodo'], dia, q['grupo'])
+            return a.ranking(self._tudo()[0], q['periodo'], dia, q['grupo'], time.time())
+        if i == 'qualidade' and dia:
+            return a.qualidade(dia, time.time())
         if i == 'media' and q.get('tipo', '') in ('', *a.TIPOS):
             return a.media(linha, paragem, q.get('tipo') or None, dias, time.time())
         return None
@@ -2101,7 +2212,7 @@ def verificar():
 if __name__ == '__main__':
     if '--verificar' in sys.argv:
         sys.exit(verificar())
-    for nome in (*RELATORIOS, '--transito'):
+    for nome in (*RELATORIOS, '--transito', '--qualidade'):
         if nome in sys.argv:
             sys.exit(relatorio(nome, sys.argv[1:]))
     servir()
