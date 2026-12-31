@@ -3,6 +3,7 @@
 | N.º | Aberto em | Ponto | Estado |
 |---|---|---|---|
 | 1 | 2026-12-31 | **Rever a maneira de fazer o ranking dos mais atrasados** (`/atrasos`, secção "Os mais atrasados"). O critério atual não convence totalmente; falta definir o que mudar. | Aberto |
+| 2 | 2026-12-31 | **Criar um horário realista** a partir dos tempos medidos em cada troço, por hora e tipo de dia. | À espera de dados |
 
 ## Notas
 
@@ -13,3 +14,13 @@ Como está hoje (`Atrasos.ranking` em `servidor.py`):
 - Conta como atrasada uma viagem com mais de 5 min de atraso médio.
 - Mínimo para entrar: 3 viagens no dia, 10 na semana, 20 no mês.
 - Só entram viagens vistas em pelo menos metade do percurso.
+
+Ideia a estudar: ordenar pelo **atraso à chegada** (fim do percurso), ou compensar pela distância. O horário da TUB dá o mesmo tempo a todos os troços, curtos ou compridos, por isso a média de todas as paragens penaliza as linhas com troços compridos logo no início.
+
+### 2. Horário realista
+- **Medir:** tempo real entre paragens seguidas, por hora e tipo de dia, juntando as linhas que partilham o troço. O atraso à partida trata-se à parte.
+- **Para passageiros (começar por aqui, com uma ou duas linhas, como a 24):** hora habitual em cada paragem e intervalo provável. Usar uma hora mais cedo do que a média, para ninguém perder o autocarro.
+- **Para a TUB:** duração que cada viagem devia ter a cada hora, com folga acima da média.
+- **Validar:** construir com umas semanas e comparar com o horário oficial na semana seguinte. Só mostrar se acertar melhor.
+- **Dados:** 3 a 4 semanas de dias úteis normais, a contar do regresso às aulas em janeiro de 2027; 2 a 3 meses para sábados e domingos.
+- Indicar sempre que é uma estimativa não oficial.
