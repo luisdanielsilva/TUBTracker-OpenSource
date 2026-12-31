@@ -4,6 +4,7 @@
 |---|---|---|---|
 | 1 | 2026-12-31 | **Rever a maneira de fazer o ranking dos mais atrasados** (`/atrasos`, secção "Os mais atrasados"). O critério atual não convence totalmente; falta definir o que mudar. | Aberto |
 | 2 | 2026-12-31 | **Criar um horário realista** a partir dos tempos medidos em cada troço, por hora e tipo de dia. | À espera de dados |
+| 3 | 2026-12-31 | **Mapa 2D dos pontos de estrangulamento**: que troços causam os maiores atrasos, desenhados sobre o mapa. | À espera de dados |
 
 ## Notas
 
@@ -24,3 +25,10 @@ Ideia a estudar: ordenar pelo **atraso à chegada** (fim do percurso), ou compen
 - **Validar:** construir com umas semanas e comparar com o horário oficial na semana seguinte. Só mostrar se acertar melhor.
 - **Dados:** 3 a 4 semanas de dias úteis normais, a contar do regresso às aulas em janeiro de 2027; 2 a 3 meses para sábados e domingos.
 - Indicar sempre que é uma estimativa não oficial.
+
+### 3. Mapa dos pontos de estrangulamento
+- Troço = duas paragens seguidas, num sentido, juntando todas as linhas que lá passam.
+- Cor: tempo perdido por autocarro. Espessura: tempo perdido por todos, para distinguir um troço mau com pouco movimento de um que atrasa a cidade inteira.
+- Escolher hora e tipo de dia. Ao tocar num troço: tempo típico, velocidade, linhas e número de medições.
+- Comparar com o tempo do próprio troço sem trânsito (21h às 7h), não com o horário da TUB. Enquanto não houver noites suficientes, usar a velocidade média da rede.
+- Só entram medições sem falhas de GPS; troços com poucas aparecem a cinzento.
