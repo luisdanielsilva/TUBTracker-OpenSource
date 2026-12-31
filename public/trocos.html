@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Onde os autocarros de Braga perdem tempo</title>
+<meta name="description" content="Mapa dos troços onde os autocarros de Braga perdem mais tempo. Site não oficial.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="trocos.css">
+</head>
+<body class="pagina">
+<header class="cimo">
+  <a class="volta" href="atrasos">Atrasos</a>
+  <h1>Onde se perde tempo</h1>
+  <p class="oficial">Site não oficial</p>
+  <p class="nota">Tempo que os autocarros demoram entre duas paragens seguidas, juntando todas as linhas que lá passam. Inclui as paragens e a entrada de passageiros.</p>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <section aria-labelledby="t-mapa">
+    <h2 id="t-mapa">Mapa dos troços lentos</h2>
+    <form id="filtros" class="filtros">
+      <label>Horas <select id="t-horas"><option value="">Todo o dia</option><option value="7-10">Manhã, 7h às 10h</option><option value="10-16">Meio do dia, 10h às 16h</option><option value="16-20">Fim da tarde, 16h às 20h</option><option value="20-7">Noite, 20h às 7h</option><optgroup label="Hora a hora" id="t-cada"></optgroup></select></label>
+      <label>Dias <select id="t-tipo"><option value="">Todos</option><option value="util">Dias úteis</option><option value="sabado">Sábados</option><option value="domingo">Domingos e feriados</option></select></label>
+      <label>Período <select id="t-dias"><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="90">90 dias</option></select></label>
+    </form>
+    <p id="t-frase" class="frase" aria-live="polite"></p>
+    <ul class="escala" aria-label="Tempo perdido por autocarro"><li class="c0">Menos de 15 s</li><li class="c1">15 a 45 s</li><li class="c2">45 s a 1,5 min</li><li class="c3">1,5 a 3 min</li><li class="c4">Mais de 3 min</li></ul>
+    <p class="nota">Cor: tempo perdido por cada autocarro. Espessura: tempo perdido por todos num dia.</p>
+    <div id="mapa-trocos" aria-label="Mapa dos troços lentos"></div>
+    <div id="t-ficha" aria-live="polite" hidden></div>
+  </section>
+  <section aria-labelledby="t-lista">
+    <h2 id="t-lista">Onde se perde mais tempo ao todo</h2>
+    <ol id="t-dez" class="trocos ranking"></ol>
+    <p id="t-nota" class="nota"></p>
+  </section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="mapa-estilo.js"></script>
+<script src="trocos.js"></script>
+</body>
+</html>

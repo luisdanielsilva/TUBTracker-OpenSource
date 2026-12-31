@@ -422,6 +422,20 @@ class Quilometros(unittest.TestCase):
         self.r.receber(self.h, self.rotas, [], as_(15))
         self.assertEqual(self.ver('SELECT id_viagem, ordem, falha FROM passagens ORDER BY 1, 2'), antes)
 
+    def test_trocos_lentos(self):
+        with self.r.bd:
+            for k in range(12):                          # 6 de tarde e 6 à noite: B-C demora 5 min de tarde e 1 à noite; C-D sempre 1
+                i, t = k + 1, as_(17 if k < 6 else 22, k)
+                self.r.bd.execute("INSERT INTO viagens VALUES (?, '2026-12-30', ?, 't1', '2', 'LESTE', ?, ?, 1, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0)", (i, str(k), t, t))
+                bc = 300 if k < 6 else 60
+                self.r.bd.executemany('INSERT INTO passagens (id_viagem, ordem, paragem, hora, s_parado, falha) VALUES (?, ?, ?, ?, 0, ?)',
+                                      [(i, 1, 'B', t, 60), (i, 2, 'C', t + bc, 60), (i, 3, 'D', t + bc + 60, 60 if k else 500)])
+        a = s.Atrasos(os.path.join(self.pasta.name, 'registo.db'))
+        r = a.trocos(self.h, self.rotas, range(16, 20), 'util', 30, as_(23))
+        self.assertEqual([(x['de'], x['para'], x['metros'], x['n'], x['tempo'], x['perda'], x['total'], x['noite'], '2' in x['linhas']) for x in r['trocos']],
+                         [('B', 'C', 500, 6, 300, 240, 24.0, True, True), ('C', 'D', 500, 5, 60, 0, 0.0, True, True)])
+        self.assertEqual(a.trocos(self.h, self.rotas, None, 'sabado', 30, as_(23))['trocos'], [])
+
     def test_ranking(self):
         with self.r.bd:
             def viagem(dia, veiculo, linha, destino, atraso, vistas=3):

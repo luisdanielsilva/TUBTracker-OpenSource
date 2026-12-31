@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 1 | 2026-12-31 | **Rever a maneira de fazer o ranking dos mais atrasados** (`/atrasos`, secção "Os mais atrasados"). O critério atual não convence totalmente; falta definir o que mudar. | Aberto |
 | 2 | 2026-12-31 | **Criar um horário realista** a partir dos tempos medidos em cada troço, por hora e tipo de dia. | À espera de dados |
-| 3 | 2026-12-31 | **Mapa 2D dos pontos de estrangulamento**: que troços causam os maiores atrasos, desenhados sobre o mapa. | À espera de dados |
+| 3 | 2026-12-31 | **Mapa 2D dos pontos de estrangulamento**: que troços causam os maiores atrasos, desenhados sobre o mapa. | Feito em `/trocos`; rever quando houver noites suficientes para comparar |
 
 ## Notas
 

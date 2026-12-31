@@ -27,6 +27,7 @@ Reports (add a date and/or `--csv`):
     python3 servidor.py --transito               # bus speed by hour on the streets listed in TROCOS
 
 The page `/atrasos` compares the official timetable with the time each bus really passed: by line, stop, bus, hour and day. It also shows where along each route time is lost and gained, and ranks the most delayed lines and buses by day, week and month. Every passing time carries a quality measure: those computed across a signal gap of more than 2 minutes are left out, and each day shows how many scheduled trips were really seen.
+The page `/trocos` is a flat map of the sections between stops where buses lose most time, by hour and type of day.
 Once there is enough history, the map also shows the usual delay for buses that have no live data yet.
 
 Speeds are those of buses, stops included. They are not car speeds.

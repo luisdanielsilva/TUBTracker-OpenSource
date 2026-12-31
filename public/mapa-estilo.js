@@ -76,4 +76,18 @@ function camadasNossas(escuro) {
     nomes('nomes-paragens', 'paragens', 16.4), nomes('nomes-rota', 'paragens-rota', 14.6), nomes('nome-escolhida', 'escolhida', 10)
   ];
 }
-if (typeof module !== 'undefined') module.exports = {estiloMapa, camadasNossas};
+/* Mapa plano e claro com os troços lentos. A linha fica do lado direito da rua, para se distinguirem os dois sentidos. */
+function estiloPlano() {
+  const s = estiloMapa(false), vazio = {type:'geojson', data:{type:'FeatureCollection', features:[]}}, k = s.layers.findIndex(l => l.id === 'nomes-ruas');
+  const larga = f => ['interpolate', ['linear'], ['zoom'], ...[[11, .5], [14, 1], [17, 2.4]].flatMap(([z, m]) => [z, ['*', m, ['interpolate', ['linear'], ['get', 'total'], 0, 2.5 + f, 20, 5 + f, 120, 10 + f, 480, 15 + f]]])];
+  const desvio = ['interpolate', ['linear'], ['zoom'], ...[[11, .5], [14, 1], [17, 2.4]].flatMap(([z, m]) => [z, ['*', m, ['interpolate', ['linear'], ['get', 'total'], 0, 2.2, 20, 3.5, 120, 6, 480, 8.5]]])];
+  const linha = {'line-cap':'round', 'line-join':'round', 'line-sort-key':['get', 'ordem']};
+  s.sources.trocos = vazio; s.sources.escolhido = vazio;
+  s.layers = s.layers.filter(l => l.id !== 'predios');
+  s.layers.splice(k, 0,
+    {id:'escolhido', type:'line', source:'escolhido', layout:linha, paint:{'line-color':'#14213a', 'line-width':larga(7), 'line-offset':desvio}},
+    {id:'trocos-borda', type:'line', source:'trocos', layout:linha, paint:{'line-color':'#ffffff', 'line-width':larga(2), 'line-offset':desvio}},
+    {id:'trocos', type:'line', source:'trocos', layout:linha, paint:{'line-color':['match', ['get', 'classe'], 0, '#8c98ab', 1, '#df8b7c', 2, '#d4604f', 3, '#ad2320', '#650d12'], 'line-width':larga(0), 'line-offset':desvio}});
+  return s;
+}
+if (typeof module !== 'undefined') module.exports = {estiloMapa, camadasNossas, estiloPlano};

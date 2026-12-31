@@ -1,0 +1,8 @@
+/* mapa dos troços lentos; o mapa é sempre claro */
+.pagina { --c0:#8c98ab; --c1:#df8b7c; --c2:#d4604f; --c3:#ad2320; --c4:#650d12; }
+#mapa-trocos { position:relative; height:min(68vh, 620px); border-radius:14px; overflow:hidden; background:#eceff3; margin:10px 0; }
+#mapa-trocos .maplibregl-ctrl-attrib { color:#1f2c47; }
+.escala { list-style:none; display:flex; flex-wrap:wrap; gap:6px 16px; margin:6px 0; padding:0; font-size:14px; }
+.escala li::before { content:''; display:inline-block; width:22px; height:8px; border-radius:4px; margin-right:6px; vertical-align:1px; box-shadow:0 0 0 1px var(--cartao), 0 0 0 2px var(--linha); }
+.escala .c0::before { background:var(--c0); } .escala .c1::before { background:var(--c1); } .escala .c2::before { background:var(--c2); } .escala .c3::before { background:var(--c3); } .escala .c4::before { background:var(--c4); }
+#t-ficha { background:var(--toque); border-radius:12px; padding:12px 14px; } #t-ficha h3 { margin:0 0 4px; } #t-ficha p { margin:4px 0; }

@@ -1457,7 +1457,7 @@ class Atrasos:
     TIPOS = {'util': 'dia útil', 'sabado': 'sábado', 'domingo': 'domingo/feriado'}
 
     def __init__(self, caminho):
-        self.caminho, self.guardado = caminho, {}
+        self.caminho, self.guardado, self.pares = caminho, {}, (None, {})
         self.trincos = {'pagina': threading.Lock(), 'mapa': threading.Lock()}        # uma conta pesada nunca faz esperar o mapa
 
     def _ler(self, chave, validade, fazer, trinco='pagina'):
@@ -1728,6 +1728,64 @@ class Atrasos:
             return {'periodo': periodo, 'inicio': inicio.isoformat(), 'fim': fim.isoformat(), 'dias': len({x[0] for x in viagens}), 'viagens': len(viagens),
                     'minimo': self.MINIMO[periodo], 'fora': len(grupos) - len(lista), 'lista': lista}
         return self._ler(('ranking', h.versao, periodo, inicio, grupo), 600, fazer)
+
+    def _pares(self, h, rotas):
+        """{(paragem, paragem seguinte): (metros, desenho, linhas)} de todo o horário."""
+        if self.pares[0] != h.versao:
+            pares, linhas = {}, defaultdict(set)
+            for v in h.viagens.values():
+                for par in zip(v.paragens, v.paragens[1:]):
+                    linhas[par].add(h.linhas[v.linha][0])
+            for padrao in rotas.padroes:
+                traco, sitios = rotas.rota(padrao)
+                for k, par in enumerate(zip(padrao[1], padrao[1][1:])):
+                    if par not in pares and sitios[k + 1] - sitios[k] > 1:
+                        pares[par] = (round(sitios[k + 1] - sitios[k]), codificar_metros(simplificar(traco.corte(sitios[k], sitios[k + 1]), 1)), sorted(linhas[par], key=lambda x: (len(x), x)))
+            self.pares = (h.versao, pares)
+        return self.pares[1]
+
+    MEDICOES = 5                                         # com menos, um troço não se mostra
+
+    def trocos(self, h, rotas, horas, tipo, dias, agora):
+        """Quanto tempo se perde entre cada par de paragens seguidas, juntando todas as linhas que lá passam.
+        Perder é demorar mais do que à noite (21h às 7h) no mesmo troço; sem noites que cheguem, do que à velocidade média da rede."""
+        desde = (hoje_em(agora) - dt.timedelta(dias)).isoformat()
+        horas = frozenset(horas or range(24))
+
+        def fazer(bd):
+            pares = self._pares(h, rotas)
+            escolha, noite, usados = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0]), 0
+            for (dia,) in bd.execute('SELECT DISTINCT dia FROM viagens WHERE dia >= ? ORDER BY dia', (desde,)).fetchall():
+                conta = not tipo or tipo_dia(dt.date.fromisoformat(dia)) == self.TIPOS[tipo]
+                medidas = 0
+                for a, b, hora, n, soma in bd.execute(f'''SELECT a.paragem, b.paragem, (a.hora - ?) / 3600 % 24, count(*), sum(b.hora - a.hora) FROM viagens v
+                        JOIN passagens a ON a.id_viagem = v.id JOIN passagens b ON b.id_viagem = a.id_viagem AND b.ordem = a.ordem + 1
+                        WHERE v.dia = ? AND a.ordem > 0 AND a.falha <= {FALHA_BOA} AND b.falha <= {FALHA_BOA} AND b.hora - a.hora BETWEEN 1 AND 1800 GROUP BY 1, 2, 3''',
+                        (inicio_dia(dt.date.fromisoformat(dia)), dia)):
+                    if (a, b) not in pares:
+                        continue
+                    medidas += n
+                    for x in ([escolha[a, b]] if conta and hora in horas else []) + ([noite[a, b]] if hora >= 21 or hora < 7 else []):
+                        x[0] += n
+                        x[1] += soma
+
+                usados += conta and medidas >= 500       # um dia acabado de começar não conta para a média por dia
+
+            def ritmo(grupo):                            # segundos por metro em toda a rede
+                return sum(x[1] for x in grupo.values()) / max(sum(x[0] * pares[p][0] for p, x in grupo.items()), 1)
+            geral = ritmo(noite) if sum(x[0] for x in noite.values()) >= 500 else ritmo(escolha)
+            saida = []
+            for p, (n, soma) in escolha.items():
+                if n < self.MEDICOES:
+                    continue
+                metros_, desenho, linhas = pares[p]
+                propria = noite[p][0] >= self.MEDICOES if p in noite else False
+                normal = noite[p][1] / noite[p][0] if propria else geral * metros_
+                saida.append({'de': p[0], 'para': p[1], 'metros': metros_, 'n': n, 'tempo': round(soma / n), 'normal': round(normal), 'noite': propria,
+                              'perda': round(soma / n - normal), 'total': round((soma - normal * n) / max(usados, 1) / 60, 1), 'linhas': linhas, 'desenho': desenho})
+            saida.sort(key=lambda x: -x['total'])
+            return {'dias': max(usados, 1), 'poucos': sum(x[0] < self.MEDICOES for x in escolha.values()), 'trocos': saida}
+        return self._ler(('trocos', h.versao, horas, tipo, dias, desde), 600, fazer)
 
     def habitual(self, paragem, agora):
         """Função (linha ou None, hora Unix) -> {atraso, n}: o costume nesta paragem nos últimos 60 dias, ou None se há poucos dados."""
@@ -2017,6 +2075,10 @@ class App:
             return a.perfil(h, rotas, linha, q.get('sentido'), q.get('base', 'distancia'), hora, q.get('tipo') or None, dias, dia, viagem or None, time.time())
         if i == 'ranking' and dia and q.get('periodo') in a.MINIMO and q.get('grupo') in ('linhas', 'veiculos'):
             return a.ranking(self._tudo()[0], q['periodo'], dia, q['grupo'], time.time())
+        if i == 'trocos' and q.get('tipo', '') in ('', *a.TIPOS) and re.fullmatch(r'(\d\d?-\d\d?)?', q.get('horas', '')):
+            x = [int(n) % 24 for n in q['horas'].split('-')] if q.get('horas') else None
+            h, rotas, _ = self._tudo()
+            return a.trocos(h, rotas, x and [(x[0] + k) % 24 for k in range((x[1] - x[0]) % 24 or 24)], q.get('tipo') or None, dias, time.time())
         if i == 'qualidade' and dia:
             return a.qualidade(dia, time.time())
         if i == 'media' and q.get('tipo', '') in ('', *a.TIPOS):
@@ -2112,7 +2174,7 @@ class Pedido(BaseHTTPRequestHandler):
         self._enviar(codigo, corpo, 'application/json; charset=utf-8', cache)
 
     def _ficheiro(self, caminho):
-        caminho = '/atrasos.html' if caminho == '/atrasos' else caminho
+        caminho = {'/atrasos': '/atrasos.html', '/trocos': '/trocos.html'}.get(caminho, caminho)
         real = os.path.realpath(os.path.join(PUBLICO, caminho.lstrip('/') or 'index.html')) if '\0' not in caminho else ''
         if not real.startswith(os.path.realpath(PUBLICO) + os.sep) or not os.path.isfile(real):
             return self._enviar(404, 'Não encontrado.'.encode(), 'text/plain; charset=utf-8', 'no-store')
