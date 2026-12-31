@@ -24,6 +24,7 @@ const pintar = (s, t) => cor(s) ? `<span class="${cor(s)}">${t}</span>` : t;
 const sinal = s => s === null ? '–' : pintar(s, (Math.abs(s) < 3 ? '' : s > 0 ? '+' : '−') + min1(s) + ' min');
 const falado = s => Math.abs(s) < 30 ? 'à hora certa' : pintar(s, simples(s));
 const simples = s => Math.abs(s) < 30 ? 'à hora certa' : `${min1(s)} min ${s > 0 ? 'atrasado' : 'adiantado'}`;
+const maiuscula = t => t[0].toUpperCase() + t.slice(1);
 const pct = x => x === null ? '–' : Math.round(x * 100) + '%';
 const HORA = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'});
 const relogio = s => HORA.format(new Date(s * 1000));
@@ -97,9 +98,12 @@ const verMedia = tentar(async () => {
 function mostrarMedia() {
   if (!media) return;
   const linha = $('#m-linha').value, paragem = paragemEscolhida(), hora = $('#m-hora').value, c = hora === '' ? media.geral : media.horas.find(h => h.id === +hora);
-  const quem = linha ? `A linha <b>${esc(linha)}</b>` : 'Um autocarro', onde = paragem ? ` em <b>${esc(nomeParagem(paragem))}</b>` : '', quando = hora === '' ? '' : ` das ${+hora}h às ${(+hora + 1) % 24}h`;
-  $('#m-frase').innerHTML = c?.n ? `${quem} passa${onde}${quando}, em média, <b>${falado(c.media)}</b>. À hora em ${pct(c.pontuais)} das vezes (${passagens(c.n)}).${c.n < POUCO ? ' Ainda são poucas para ter certeza.' : ''}`
-    : `Ainda não há passagens registadas${onde}${quando} para esta escolha.`;
+  const quem = linha ? `os autocarros da linha <b>${esc(linha)}</b>` : 'os autocarros', onde = paragem ? `Na paragem <b>${esc(nomeParagem(paragem))}</b>` : '', quando = hora === '' ? '' : `das ${+hora}h às ${(+hora + 1) % 24}h`;
+  const inicio = [onde, quando].filter(Boolean).join(', '), frase = inicio ? `${inicio}, ${quem}` : quem, m = c?.media, qual = paragem ? '' : ' para essa paragem';
+  const dif = Math.abs(m) < 30 ? `<b>à hora prevista</b>${qual}` : `<b>${pintar(m, `${min1(m)} min ${m > 0 ? 'depois' : 'antes'}`)}</b> da hora prevista${qual}`;
+  const contas = c?.n === 1 ? 'Só há uma passagem registada.' : `Das ${c?.n.toLocaleString('pt-PT')} passagens ${paragem ? 'registadas' : 'por paragens'}, ${pct(c?.pontuais ?? null)} foram à hora (até 2 min de diferença).`;
+  $('#m-frase').innerHTML = c?.n ? `${maiuscula(frase)} passam${paragem ? '' : ' em cada paragem'}, em média, ${dif}. ${contas}${c.n > 1 && c.n < POUCO ? ' Ainda são poucas para ter certeza.' : ''}`
+    : 'Ainda não há passagens registadas para esta escolha.';
   grafico('#g-horas', 'Atraso médio por hora do dia (minutos)', comHoras(media.horas), 'barras', d => { $('#m-hora').value = +$('#m-hora').value === d.id && $('#m-hora').value !== '' ? '' : d.id; verMedia(); }, hora === '' ? null : +hora);
   grafico('#g-dias', 'Atraso médio por dia (minutos)', media.dias.map(d => ({...d, rotulo:data(d.id), nome:data(d.id, {weekday:'short', day:'numeric', month:'short'})})), 'linha', d => abrirDia(d.id));
   $('#m-linhas').innerHTML = paragem && !linha && media.linhas.length > 1 ? '<h3>Linhas nesta paragem</h3>' + tabela(['Linha', 'Atraso médio', 'À hora', 'Passagens'],
