@@ -34,6 +34,18 @@
     <div class="graficos"><figure id="g-horas"></figure><figure id="g-dias"></figure></div>
     <div id="m-linhas"></div>
   </section>
+  <section aria-labelledby="t-ranking" id="ranking" hidden>
+    <h2 id="t-ranking">Os mais atrasados</h2>
+    <div class="filtros">
+      <div class="separadores" role="group" aria-label="Período"><button type="button" class="botao" data-periodo="dia">Dia</button><button type="button" class="botao" data-periodo="semana">Semana</button><button type="button" class="botao" data-periodo="mes">Mês</button></div>
+      <div class="separadores" role="group" aria-label="Ordenar"><button type="button" class="botao" data-ranking="linhas">Linhas</button><button type="button" class="botao" data-ranking="veiculos">Autocarros</button></div>
+    </div>
+    <div class="filtros periodo"><button type="button" class="botao" id="r-antes" aria-label="Período anterior">‹</button><b id="r-periodo" aria-live="polite"></b><button type="button" class="botao" id="r-depois" aria-label="Período seguinte">›</button></div>
+    <p id="r-frase" class="frase"></p>
+    <ol id="r-lista" class="trocos ranking"></ol>
+    <button type="button" class="botao" id="r-todos" hidden></button>
+    <p id="r-nota" class="nota"></p>
+  </section>
   <section aria-labelledby="t-onde" id="onde">
     <h2 id="t-onde">Onde se perde e se ganha tempo</h2>
     <form id="f-onde" class="filtros">

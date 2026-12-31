@@ -390,6 +390,29 @@ class Quilometros(unittest.TestCase):
         self.assertIsNone(x('2', as_(17)))
         self.assertIsNone(s.Atrasos('/nao/existe').dias())
 
+    def test_ranking(self):
+        with self.r.bd:
+            def viagem(dia, veiculo, linha, destino, atraso, vistas=3):
+                i = self.r.bd.execute("""INSERT INTO viagens (dia, veiculo, viagem, linha, destino, inicio, fim, leituras, m_rota, m_estimados, m_previstos, s_andar, m_antes, s_antes, n_paragens)
+                    VALUES (?, ?, ?, ?, ?, 0, 0, 1, 0, 0, 0, 0, 0, 0, 4)""", (dia, veiculo, f'v{self.r.bd.total_changes}', linha, destino)).lastrowid
+                self.r.bd.executemany('INSERT INTO passagens VALUES (?, ?, ?, ?, 0, ?)', [(i, k, 'ABCD'[k], 100000 + atraso, 100000) for k in range(1, vistas + 1)])
+            for k in range(12):                          # segunda 28 e terça 29: a linha 2 sempre 10 min tarde, a 9 quase sempre a horas
+                viagem(f'2026-12-{28 + k % 2}', '77', '2', 'LESTE', 600)
+                viagem(f'2026-12-{28 + k % 2}', '88', '9', 'X', 3500 if k < 2 else 0)
+            viagem('2026-12-28', '99', '2', 'LESTE', 4500)            # mais de uma hora também conta
+            viagem('2026-12-28', '99', '2', 'LESTE', 9000)            # mais de duas é engano
+            viagem('2026-12-28', '77', '9', 'X', 3000, vistas=1)      # vista só em parte
+            viagem('2026-12-27', '77', '9', 'X', 3000)                # domingo: é da semana anterior
+        a = s.Atrasos(os.path.join(self.pasta.name, 'registo.db'))
+        r = a.ranking(self.h, 'semana', '2026-12-30', 'linhas')
+        self.assertEqual((r['inicio'], r['fim'], r['viagens'], r['dias'], r['fora']), ('2026-12-28', '2027-01-03', 25, 2, 0))
+        self.assertEqual([(x['id'], x['destino'], x['viagens'], x['tipico'], x['tarde'], x['dias_tarde'], x['dias']) for x in r['lista']],
+                         [('2', 'LESTE', 13, 600, 1.0, 2, 2), ('9', 'X', 12, 0, 0.167, 0, 2)])
+        r = a.ranking(self.h, 'semana', '2026-12-30', 'veiculos')
+        self.assertEqual(([(x['id'], x['linhas'], x['face']) for x in r['lista']], r['fora']), ([('77', ['2'], 0), ('88', ['9'], 0)], 1))
+        self.assertEqual([a.ranking(self.h, 'mes', x, 'linhas')[k] for x, k in (('2026-12-30', 'inicio'), ('2026-12-30', 'fim'), ('2027-02-10', 'fim'))], ['2026-12-01', '2026-12-31', '2027-02-28'])
+        self.assertEqual(a.ranking(self.h, 'dia', '2026-12-28', 'linhas')['viagens'], 13)
+
     def test_onde_se_perde_tempo(self):
         # Horário: 2 min por troço de 500 m. O autocarro sai 1 min tarde, faz B-C em 4 min e C-D em 1 min.
         for q, m in ((60, 0), (180, 500), (300, 750), (420, 1000), (480, 1500)):

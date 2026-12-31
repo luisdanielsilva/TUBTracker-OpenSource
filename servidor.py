@@ -1320,8 +1320,9 @@ def tipo_dia(d):
 
 PONTUAL = 120                                            # s: até 2 minutos para qualquer lado conta como "à hora"
 # A primeira paragem não conta (o autocarro espera lá pela hora de sair) nem os atrasos de mais de uma hora, que são enganos.
-_ATRASOS = '''FROM passagens p JOIN viagens v ON v.id = p.id_viagem WHERE p.previsto IS NOT NULL AND p.ordem > 0
-    AND p.hora - p.previsto BETWEEN -3600 AND 3600'''
+CEDO, TARDE = -3600, 7200                 # fora disto é engano; ao fim da tarde há mesmo atrasos de mais de uma hora
+_ATRASOS = f'''FROM passagens p JOIN viagens v ON v.id = p.id_viagem WHERE p.previsto IS NOT NULL AND p.ordem > 0
+    AND p.hora - p.previsto BETWEEN {CEDO} AND {TARDE}'''
 
 
 class Conta:
@@ -1365,6 +1366,11 @@ def principais(viagens):
         padrao = max(vezes, key=lambda p: (vezes[p] * len(p[1]), p))
         saida[d] = next(v for v in viagens if v.direcao == d and v.padrao is padrao)
     return saida
+
+
+def _mediana(x):
+    x, m = sorted(x), len(x) // 2
+    return x[m] if len(x) % 2 else (x[m - 1] + x[m]) / 2
 
 
 def _alinhar(paragens, principal):
@@ -1443,7 +1449,7 @@ class Atrasos:
                     WHERE v.dia = ? AND v.{coluna} = ? AND p.previsto IS NOT NULL ORDER BY v.inicio, v.id, p.ordem''', (dia, valor)):
                 v = saida.setdefault(i, {'viagem': viagem, 'linha': linha, 'destino': destino, 'veiculo': veiculo, 'paragens': [], 'conta': Conta()})
                 v['paragens'].append([paragem, quando, hora, k])
-                if k and abs(hora - quando) <= 3600:
+                if k and CEDO <= hora - quando <= TARDE:
                     v['conta'].um(hora - quando)
             return {'viagens': [{**v, **v['conta'].ver(), 'conta': None} for v in saida.values()]}
         return self._ler(('viagens', dia, coluna, valor), 60, fazer)
@@ -1524,7 +1530,7 @@ class Atrasos:
                     continue
                 if not calmas and not viagem and ((hora is not None and hd != hora) or (tipo and tipo_dia(dt.date.fromisoformat(d)) != self.TIPOS[tipo])):
                     continue
-                yield inicio, {k: r for k, _, r, x in passos if k and abs(r - x) <= 3600}, previstos, mets, lugar
+                yield inicio, {k: r for k, _, r, x in passos if k and CEDO <= r - x <= TARDE}, previstos, mets, lugar
 
         def fazer(bd):
             calmos = [[] for _ in range(n)]
@@ -1566,6 +1572,58 @@ class Atrasos:
                     'paragens': [{'id': p, 'metros': round(metros_[k] - metros_[0]), 'atraso': media(atrasos[k]), 'n': len(atrasos[k]), 'delta': media(deltas[k]),
                                   'n_delta': len(deltas[k]), 'real': media(reais_s[k]), 'previsto': media(planos_s[k])} for k, p in enumerate(paragens)]}
         return self._ler(('perfil', h.versao, linha, sentido, base, hora, tipo, dias, dia, viagem, desde), 120, fazer)
+
+    MUITO = 300                                          # acima de 5 minutos, uma viagem conta como atrasada no ranking
+    MINIMO = {'dia': 3, 'semana': 10, 'mes': 20}         # com menos viagens não entra no ranking
+
+    def ranking(self, h, periodo, dia, grupo):
+        """Linhas (por sentido) ou autocarros, do mais ao menos atrasado. Cada viagem vale o mesmo: conta o seu atraso médio.
+        A ordem é a da mediana das viagens, para que uma só viagem desastrosa não leve ninguém ao topo."""
+        d = dt.date.fromisoformat(dia)
+        inicio = {'dia': d, 'semana': d - dt.timedelta(d.weekday()), 'mes': d.replace(day=1)}[periodo]
+        fim = {'dia': d, 'semana': inicio + dt.timedelta(6), 'mes': (inicio + dt.timedelta(32)).replace(day=1) - dt.timedelta(1)}[periodo]
+
+        def fazer(bd):
+            por_num, sentidos = defaultdict(list), {}
+            for v in h.viagens.values():
+                por_num[h.linhas[v.linha][0]].append(v)
+            nomes = {(num, x): v.destino for num, vs in por_num.items() for x, v in principais(vs).items()}
+            for num, vs in por_num.items():              # os números das viagens mudam com o horário; os destinos, raramente
+                for v in vs:
+                    sentidos.setdefault((num, v.destino), Counter())[v.direcao] += 1
+            sentidos = {k: c.most_common(1)[0][0] for k, c in sentidos.items()}
+            viagens = []
+            for dia_, linha, destino, vg, veiculo, np, n, soma in bd.execute(
+                    f'SELECT v.dia, v.linha, v.destino, v.viagem, v.veiculo, v.n_paragens, count(*), sum(p.hora - p.previsto) {_ATRASOS} AND v.dia BETWEEN ? AND ? GROUP BY v.id',
+                    (inicio.isoformat(), fim.isoformat())):
+                if n < .5 * (np - 1):                    # vista em menos de metade do percurso
+                    continue
+                v = h.viagens.get(vg)
+                certa = v and v.destino == destino and h.linhas[v.linha][0] == linha
+                viagens.append((dia_, (linha, v.direcao if certa else sentidos.get((linha, destino), destino)), veiculo, soma / n))
+            das_linhas, grupos = defaultdict(list), defaultdict(list)
+            for x in viagens:
+                das_linhas[x[1]].append(x[3])
+                grupos[x[1] if grupo == 'linhas' else x[2]].append(x)
+            das_linhas = {k: _mediana(x) for k, x in das_linhas.items()}
+            lista = []
+            for k, xs in grupos.items():
+                if len(xs) < self.MINIMO[periodo]:
+                    continue
+                por_dia = defaultdict(list)
+                for x in xs:
+                    por_dia[x[0]].append(x[3])
+                r = {'id': k, 'viagens': len(xs), 'tipico': round(_mediana([x[3] for x in xs])), 'media': round(sum(x[3] for x in xs) / len(xs)),
+                     'tarde': round(sum(x[3] > self.MUITO for x in xs) / len(xs), 3), 'dias': len(por_dia), 'dias_tarde': sum(_mediana(x) > self.MUITO for x in por_dia.values())}
+                if grupo == 'linhas':
+                    r.update(id=k[0], sentido=k[1], destino=nomes.get(k, k[1]))
+                else:                                    # quem só faz linhas difíceis parece pior do que é
+                    r.update(linhas=[n for n, _ in Counter(x[1][0] for x in xs).most_common()], face=round(_mediana([x[3] - das_linhas[x[1]] for x in xs])))
+                lista.append(r)
+            lista.sort(key=lambda r: (-r['tipico'], -r['tarde'], r['id']))
+            return {'periodo': periodo, 'inicio': inicio.isoformat(), 'fim': fim.isoformat(), 'dias': len({x[0] for x in viagens}), 'viagens': len(viagens),
+                    'minimo': self.MINIMO[periodo], 'fora': len(grupos) - len(lista), 'lista': lista}
+        return self._ler(('ranking', h.versao, periodo, inicio, grupo), 600, fazer)
 
     def habitual(self, paragem, agora):
         """Função (linha ou None, hora Unix) -> {atraso, n}: o costume nesta paragem nos últimos 60 dias, ou None se há poucos dados."""
@@ -1848,6 +1906,8 @@ class App:
             h, rotas, _ = self._tudo()
             viagem = q.get('viagem') if dia else None
             return a.perfil(h, rotas, linha, q.get('sentido'), q.get('base', 'distancia'), hora, q.get('tipo') or None, dias, dia, viagem or None, time.time())
+        if i == 'ranking' and dia and q.get('periodo') in a.MINIMO and q.get('grupo') in ('linhas', 'veiculos'):
+            return a.ranking(self._tudo()[0], q['periodo'], dia, q['grupo'])
         if i == 'media' and q.get('tipo', '') in ('', *a.TIPOS):
             return a.media(linha, paragem, q.get('tipo') or None, dias, time.time())
         return None
