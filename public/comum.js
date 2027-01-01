@@ -50,3 +50,24 @@ const QUEM = {
   paragens: x => [esc(nomeParagem(x.id)), `atrasos?${new URLSearchParams({paragem:x.id})}`],
   trocos: x => [`${esc(nomeParagem(x.de))} → ${esc(nomeParagem(x.para))}`, `trocos?${new URLSearchParams({de:x.de, para:x.para})}`]};
 const duracao = m => m >= 60 ? `${(m / 60).toFixed(1).replace('.', ',')} h` : `${Math.round(m)} min`;
+
+/* ---------------------------------------------------------- mapas planos */
+
+const colecao = features => ({type:'FeatureCollection', features});
+/* Polilinha codificada com n colunas de inteiros, cada linha a contar da anterior. */
+function descodificar(s, n) {
+  const saida = [], a = Array(n).fill(0); let i = 0;
+  while (i < s.length) {
+    for (let k = 0; k < n; k++) { let v = 0, d = 0, b; do { b = s.charCodeAt(i++) - 63; v |= (b & 31) << d; d += 5; } while (b >= 32); a[k] += v & 1 ? ~(v >> 1) : v >> 1; }
+    saida.push([...a]);
+  }
+  return saida;
+}
+function mapaPlano(alvo, estilo) {
+  const m = new maplibregl.Map({container:alvo, style:estilo, center:[-8.4265, 41.5503], zoom:13.4, maxBounds:[[-8.75, 41.36], [-8.1, 41.75]], minZoom:10, maxZoom:19,
+    pitch:0, maxPitch:0, dragRotate:false, pitchWithRotate:false, touchPitch:false, cooperativeGestures:true, attributionControl:{compact:true, customAttribution:'Percursos TUB e OSRM'},
+    locale:{'CooperativeGesturesHandler.WindowsHelpText':'Usa Ctrl + roda para aproximar o mapa', 'CooperativeGesturesHandler.MacHelpText':'Usa ⌘ + roda para aproximar o mapa', 'CooperativeGesturesHandler.MobileHelpText':'Usa dois dedos para mover o mapa'}});
+  m.touchZoomRotate.disableRotation();
+  m.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
+  return m;
+}

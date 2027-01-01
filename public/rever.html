@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rever um dia dos autocarros de Braga</title>
+<meta name="description" content="Todos os autocarros de um dia a andar no mapa, com a cor do atraso. Site não oficial.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="trocos.css">
+</head>
+<body class="pagina">
+<header class="cimo">
+  <a class="volta" href="./">Mapa ao vivo</a>
+  <h1>Rever um dia</h1>
+  <p class="oficial">Site não oficial</p>
+  <nav class="paginas" aria-label="Estatísticas"><a href="estatisticas">Resumo</a><a href="ranking">Ranking</a><a href="atrasos">Atrasos</a><a href="trocos">Troços lentos</a><a href="rever" aria-current="page">Rever um dia</a></nav>
+  <p class="nota">Cada ponto é um autocarro, com a cor do atraso na última paragem por onde passou. Entre duas leituras do GPS, cerca de uma por minuto, a posição é estimada ao longo da rua. <a href="estatisticas#como">Como medimos</a></p>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <section aria-labelledby="v-dia">
+    <div class="filtros periodo"><button type="button" class="botao seta" id="v-antes" aria-label="Dia anterior">‹</button><h2 id="v-dia">Dia</h2><button type="button" class="botao seta" id="v-depois" aria-label="Dia seguinte">›</button></div>
+    <p id="v-tipo" class="nota" hidden></p>
+    <div id="mapa-trocos" aria-label="Mapa dos autocarros do dia"></div>
+    <div class="leitor">
+      <button type="button" class="botao principal" id="v-play">Ver</button>
+      <b id="v-hora">--:--</b>
+      <input id="v-tempo" type="range" min="0" max="1" value="0" step="10" aria-label="Hora do dia">
+      <label>Velocidade <select id="v-vel"><option value="60">1 h por minuto</option><option value="180" selected>3 h por minuto</option><option value="600">10 h por minuto</option></select></label>
+    </div>
+    <p id="v-frase" class="frase"></p>
+    <ul class="escala" aria-label="Cor do atraso"><li class="v0">Adiantado</li><li class="v1">À hora</li><li class="v2">2 a 5 min</li><li class="v3">5 a 10 min</li><li class="v4">Mais de 10 min de atraso</li><li class="v5">Ainda sem medição</li></ul>
+    <div id="t-ficha" aria-live="polite" hidden></div>
+  </section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="mapa/local.js"></script>
+<script src="mapa-estilo.js"></script>
+<script src="comum.js"></script>
+<script src="rever.js"></script>
+</body>
+</html>

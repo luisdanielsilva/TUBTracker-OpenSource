@@ -10,14 +10,7 @@ const linhasTexto = l => `${l.length === 1 ? 'linha' : 'linhas'} ${l.slice(0, 12
 let mapa = null, dados = null, escolhido = null, pedido = 0, enquadrado = false;
 const nome = nomeParagem;
 
-function descodificar(s) {
-  const p = []; let i = 0, la = 0, lo = 0;
-  const n = () => { let v = 0, d = 0, b; do { b = s.charCodeAt(i++) - 63; v |= (b & 31) << d; d += 5; } while (b >= 32); return v & 1 ? ~(v >> 1) : v >> 1; };
-  while (i < s.length) { la += n(); lo += n(); p.push([lo / 1e5, la / 1e5]); }
-  return p;
-}
-const colecao = features => ({type:'FeatureCollection', features});
-const desenho = (x, k) => ({type:'Feature', id:k, properties:{k, classe:classe(x.perda), total:Math.max(x.total, 0), ordem:x.perda}, geometry:{type:'LineString', coordinates:x.pontos ||= descodificar(x.desenho)}});
+const desenho = (x, k) => ({type:'Feature', id:k, properties:{k, classe:classe(x.perda), total:Math.max(x.total, 0), ordem:x.perda}, geometry:{type:'LineString', coordinates:x.pontos ||= descodificar(x.desenho, 2).map(([la, lo]) => [lo / 1e5, la / 1e5])}});
 
 const carregar = tentar(async () => {
   const meu = ++pedido, r = await api('atrasos/trocos', {horas:$('#t-horas').value, tipo:$('#t-tipo').value, dias:$('#t-dias').value});
@@ -67,16 +60,12 @@ function porNoMapa() {
 }
 function criarMapa() {
   try {
-    mapa = new maplibregl.Map({container:'mapa-trocos', style:estiloPlano(), center:[-8.4265, 41.5503], zoom:13.4, maxBounds:[[-8.75, 41.36], [-8.1, 41.75]], minZoom:10, maxZoom:19,
-      pitch:0, maxPitch:0, dragRotate:false, pitchWithRotate:false, touchPitch:false, cooperativeGestures:true, attributionControl:{compact:true, customAttribution:'Percursos TUB e OSRM'},
-      locale:{'CooperativeGesturesHandler.WindowsHelpText':'Usa Ctrl + roda para aproximar o mapa', 'CooperativeGesturesHandler.MacHelpText':'Usa ⌘ + roda para aproximar o mapa', 'CooperativeGesturesHandler.MobileHelpText':'Usa dois dedos para mover o mapa'}});
+    mapa = mapaPlano('mapa-trocos', estiloPlano());
   } catch {
     mapa = null;
     $('#mapa-trocos').innerHTML = '<p class="nota" style="padding:16px;color:#1f2c47">O teu browser não consegue mostrar o mapa. A lista em baixo tem a mesma informação.</p>';
     return;
   }
-  mapa.touchZoomRotate.disableRotation();
-  mapa.addControl(new maplibregl.NavigationControl({showCompass:false}), 'top-right');
   mapa.on('load', () => { porNoMapa(); if (escolhido) escolher(escolhido.k, false); });
   const perto = p => mapa.getLayer('trocos') ? mapa.queryRenderedFeatures([[p.x - 8, p.y - 8], [p.x + 8, p.y + 8]], {layers:['trocos']}).sort((a, b) => b.properties.ordem - a.properties.ordem)[0] : null;
   mapa.on('click', e => { const f = perto(e.point); escolher(f ? f.properties.k : null, false); });

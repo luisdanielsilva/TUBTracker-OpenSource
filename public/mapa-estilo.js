@@ -96,4 +96,16 @@ function estiloPlano() {
     {id:'trocos', type:'line', source:'trocos', layout:linha, paint:{'line-color':['match', ['get', 'classe'], 0, '#8c98ab', 1, '#df8b7c', 2, '#d4604f', 3, '#ad2320', '#650d12'], 'line-width':larga(0), 'line-offset':desvio}});
   return s;
 }
-if (typeof module !== 'undefined') module.exports = {estiloMapa, camadasNossas, estiloPlano};
+/* Mapa plano com os autocarros de um dia, um ponto por autocarro. */
+function estiloFilme() {
+  const s = estiloMapa(false), vazio = {type:'geojson', data:{type:'FeatureCollection', features:[]}}, cor = ['match', ['get', 'c'], 0, '#0a8f6a', 1, '#8c98ab', 2, '#df8b7c', 3, '#d4604f', 4, '#8f1518', '#ffffff'];
+  s.sources.autocarros = vazio;
+  s.layers = s.layers.filter(l => l.id !== 'predios');
+  s.layers.push(
+    {id:'autocarros', type:'circle', source:'autocarros', layout:{'circle-sort-key':['get', 'c']}, paint:{'circle-color':cor, 'circle-radius':['interpolate', ['linear'], ['zoom'], 11, 4.5, 14, 8, 17, 14],
+      'circle-stroke-color':['case', ['get', 'eleito'], '#ffb21a', '#14213a'], 'circle-stroke-width':['case', ['get', 'eleito'], 4, 1.2]}},
+    {id:'numeros', type:'symbol', source:'autocarros', minzoom:13, layout:{'text-field':['get', 'linha'], 'text-font':['Noto Sans Bold'], 'text-size':12, 'text-anchor':'left', 'text-offset':[.9, 0], 'text-optional':true},
+      paint:{'text-color':'#14213a', 'text-halo-color':'#ffffff', 'text-halo-width':1.8}});
+  return s;
+}
+if (typeof module !== 'undefined') module.exports = {estiloMapa, camadasNossas, estiloPlano, estiloFilme};

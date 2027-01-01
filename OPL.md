@@ -6,7 +6,7 @@
 | 2 | 2026-12-31 | **Criar um horário realista** a partir dos tempos medidos em cada troço, por hora e tipo de dia. | À espera de dados |
 | 3 | 2026-12-31 | **Mapa 2D dos pontos de estrangulamento**: que troços causam os maiores atrasos, desenhados sobre o mapa. | Feito em `/trocos`; rever quando houver noites suficientes para comparar |
 | 4 | 2027-01-01 | **Desenhar uma zona no mapa** e ver lá a velocidade e os atrasos. | Ideia |
-| 5 | 2027-01-01 | **Rever um dia em vídeo**: todos os autocarros a andar, com a cor do atraso. | Ideia |
+| 5 | 2027-01-01 | **Rever um dia em vídeo**: todos os autocarros a andar, com a cor do atraso. | Feito em `/rever` em 2027-01-01 |
 | 6 | 2027-01-01 | **Mapa de fundo guardado no nosso servidor**, para não depender do OpenFreeMap. | Feito em 2027-01-01 |
 
 ## Notas
@@ -42,8 +42,8 @@ Ideia a estudar: ordenar pelo **atraso à chegada** (fim do percurso), ou compen
 - Saber que troços caem na zona: conta simples no browser, ou [Turf](https://github.com/Turfjs/turf).
 
 ### 5. Rever um dia
-- As posições já estão guardadas, cerca de uma por minuto; entre elas, seguir o percurso.
-- Experimentar primeiro só com o MapLibre. [deck.gl](https://github.com/visgl/deck.gl) (MIT) está feito para isto, mas pesa cerca de 1,3 MB: só numa página própria.
+- Feito só com o MapLibre; o deck.gl não foi preciso. Um dia inteiro são cerca de 360 KB.
+- Entre duas leituras, o autocarro segue a rua do percurso. Com mais de 5 minutos sem sinal, desaparece até voltar a ser visto.
 
 ### 6. Mapa de fundo próprio
 - Feito com um ficheiro MBTiles (`dados/mapa.mbtiles`, cerca de 34 MB) em vez do PMTiles: o servidor lê-o sem programas novos e sem mexer no Caddy.

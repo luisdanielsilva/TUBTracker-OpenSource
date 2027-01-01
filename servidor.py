@@ -713,6 +713,20 @@ def codificar(pontos):
     return ''.join(s)
 
 
+def codificar_numeros(grupos):
+    """O mesmo código das polilinhas, para grupos de inteiros com qualquer número de colunas; cada um conta a partir do anterior."""
+    s, antes = [], None
+    for g in grupos:
+        for v in (g if antes is None else [a - b for a, b in zip(g, antes)]):
+            v = ~(v << 1) if v < 0 else v << 1
+            while v >= 32:
+                s.append(chr((32 | (v & 31)) + 63))
+                v >>= 5
+            s.append(chr(v + 63))
+        antes = g
+    return ''.join(s)
+
+
 def descodificar(s):
     saida, i, la, lo = [], 0, 0, 0
     while i < len(s):
@@ -1543,6 +1557,8 @@ class Atrasos:
                     bd.close()
                 if len(self.guardado) > 300:
                     self.guardado = {}
+                if chave[0] == 'filme':                  # são grandes: guarda-se só o último
+                    self.guardado = {k: y for k, y in self.guardado.items() if k[0] != 'filme'}
                 x = self.guardado[chave] = (time.monotonic(), r)
             return x[1]
 
@@ -1883,6 +1899,44 @@ class Atrasos:
             saida.sort(key=lambda x: -x['total'])
             return {'dias': max(usados, 1), 'poucos': sum(x[0] < self.MEDICOES for x in escolha.values()), 'trocos': saida}
         return self._ler(('trocos', h.versao, horas, tipo, dias, desde, a_contar), 600, fazer)
+
+    BURACO = 300                                         # s sem posições: o autocarro desaparece do filme em vez de atravessar a cidade
+
+    def filme(self, h, rotas, dia):
+        """Por onde andou cada autocarro num dia e com que atraso. Entre duas leituras segue a rua do percurso.
+        Cada viagem traz pedaços de [segundo do dia, latitude, longitude] e os atrasos medidos como [segundo do dia, atraso]."""
+        def fazer(bd):
+            zero, atrasos, saida = inicio_dia(dt.date.fromisoformat(dia)), defaultdict(list), []
+            for i, hora, atraso in bd.execute(f'SELECT v.id, p.hora, p.hora - p.previsto {_ATRASOS} AND v.dia = ? ORDER BY v.id, p.hora', (dia,)):
+                atrasos[i].append((hora - zero, atraso))
+            lidas = defaultdict(list)
+            for i, *x in bd.execute('SELECT l.id_viagem, l.hora, l.lat, l.lon, l.pos FROM viagens v JOIN leituras l ON l.id_viagem = v.id WHERE v.dia = ? ORDER BY 1, 2', (dia,)):
+                lidas[i].append(x)
+            for i, veiculo, vg, linha, destino in bd.execute('SELECT id, veiculo, viagem, linha, destino FROM viagens WHERE dia = ? ORDER BY inicio', (dia,)):
+                v = h.viagens.get(vg)
+                traco = rotas.rota(v.padrao)[0] if v and v.destino == destino and h.linhas[v.linha][0] == linha else None
+                pedacos, antes = [], None
+                for hora, la, lo, pos in lidas[i]:
+                    t, xy = hora - zero, metros(la / 1e5, lo / 1e5)
+                    if traco is None or pos is None or math.dist(traco.ponto(pos), xy) > 150:       # fora do percurso, ou de um horário que já mudou
+                        pos = None
+                    if antes is None or t - antes[0] > self.BURACO:
+                        pedacos.append([])
+                    elif pos is not None and antes[1] is not None and pos - antes[1] > 20:
+                        meio, feito = simplificar(traco.corte(antes[1], pos), 4), 0
+                        for a, b in zip(meio, meio[1:-1]):
+                            feito += math.dist(a, b)
+                            pedacos[-1].append((round(antes[0] + (t - antes[0]) * min(feito / (pos - antes[1]), 1)), round(b[1] / MY * 1e5), round(b[0] / MX * 1e5)))
+                    if pos is not None:
+                        x, y = traco.ponto(pos)
+                        la, lo = round(y / MY * 1e5), round(x / MX * 1e5)
+                    pedacos[-1].append((t, la, lo))
+                    antes = (t, pos)
+                pedacos = [codificar_numeros(p) for p in pedacos if len(p) > 1]
+                if pedacos:
+                    saida.append({'linha': linha, 'destino': destino, 'veiculo': veiculo, 'pedacos': pedacos, 'atrasos': codificar_numeros(atrasos[i])})
+            return {'dia': dia, 'viagens': saida}
+        return self._ler(('filme', h.versao, dia), 600, fazer)
 
     def habitual(self, paragem, agora):
         """Função (linha ou None, hora Unix) -> {atraso, n}: o costume nesta paragem nos últimos 60 dias, ou None se há poucos dados."""
@@ -2294,6 +2348,9 @@ class App:
             x = [int(n) % 24 for n in q['horas'].split('-')] if q.get('horas') else None
             h, rotas, _ = self._tudo()
             return a.trocos(h, rotas, x and [(x[0] + k) % 24 for k in range((x[1] - x[0]) % 24 or 24)], q.get('tipo') or None, dias, time.time())
+        if i == 'filme' and dia:
+            h, rotas, _ = self._tudo()
+            return a.filme(h, rotas, dia)
         if i == 'qualidade' and dia:
             return a.qualidade(dia, time.time())
         if i == 'media' and q.get('tipo', '') in ('', *a.TIPOS):
@@ -2406,7 +2463,7 @@ class Pedido(BaseHTTPRequestHandler):
         self._enviar(200, gzip.decompress(gz), 'application/x-protobuf', 'public, max-age=604800', gz)
 
     def _ficheiro(self, caminho):
-        if caminho in ('/estatisticas', '/ranking', '/atrasos', '/trocos'):
+        if caminho in ('/estatisticas', '/ranking', '/atrasos', '/trocos', '/rever'):
             caminho += '.html'
         real = os.path.realpath(os.path.join(PUBLICO, caminho.lstrip('/') or 'index.html')) if '\0' not in caminho else ''
         if not real.startswith(os.path.realpath(PUBLICO) + os.sep) or not os.path.isfile(real):

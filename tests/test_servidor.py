@@ -449,6 +449,30 @@ class Quilometros(unittest.TestCase):
         self.r.receber(self.h, self.rotas, [], as_(11))
         self.assertEqual({x[0] for x in self.ver("SELECT viagem FROM previstas WHERE dia = '2026-12-30'")}, previstas)
 
+    def test_filme_de_um_dia(self):
+        for k, m in ((0, 0), (1, 300), (2, 600), (12, 1050), (13, 1500)):        # 10 minutos sem sinal a meio
+            self.ler('t1', m, as_(12, k))
+        r = s.Atrasos(os.path.join(self.pasta.name, 'registo.db')).filme(self.h, self.rotas, '2026-12-30')
+
+        def ler(c, n):
+            saida, i, a = [], 0, [0] * n
+            while i < len(c):
+                for k in range(n):
+                    v = d = 0
+                    while True:
+                        b = ord(c[i]) - 63
+                        i, v, d = i + 1, v | (b & 31) << d, d + 5
+                        if b < 32:
+                            break
+                    a[k] += ~(v >> 1) if v & 1 else v >> 1
+                saida.append(tuple(a))
+            return saida
+        v, = r['viagens']
+        a, b = [ler(p, 3) for p in v['pedacos']]
+        self.assertEqual((v['linha'], v['veiculo'], a[0][0], a[-1][0], b[0][0], b[-1][0]), ('2', '77', 43200, 43320, 43920, 43980))
+        self.assertAlmostEqual((a[-1][2] / 1e5 - LON) * s.MX, 600, delta=3)
+        self.assertEqual([t for t, _ in ler(v['atrasos'], 2)], [43300, 43980])   # B e D; C ficou no buraco
+
     def test_trocos_lentos(self):
         with self.r.bd:
             for k in range(12):                          # 6 de tarde e 6 à noite: B-C demora 5 min de tarde e 1 à noite; C-D sempre 1
@@ -685,7 +709,7 @@ class Site(unittest.TestCase):
         self.assertTrue(self.app.erro_horario)
         for c in ('estado', 'rede', 'veiculos', 'malha', 'paragem/B', 'viagem/t1', 'linha/2', 'atrasos/dias'):
             self.assertEqual(self.pedir('/api/' + c)[0], 200, c)
-        for c in ('/', '/estatisticas', '/ranking', '/atrasos', '/trocos', '/mapa/local.js'):
+        for c in ('/', '/estatisticas', '/ranking', '/atrasos', '/trocos', '/rever', '/mapa/local.js'):
             self.assertEqual(self.pedir(c)[0], 200, c)
         for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/api/atrasos', '/api/atrasos/x', '/api/atrasos/dia?dia=ontem', '/api/atrasos/perfil?linha=zz', '/api/atrasos/perfil?linha=2&hora=x', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
                   '/dados/tub.zip', '/vendor', '/%00', '/mapa/x', '/mapa/../servidor.py', '/mapa/ab/14/1/1.pbf'):

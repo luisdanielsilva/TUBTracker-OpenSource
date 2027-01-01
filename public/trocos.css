@@ -6,3 +6,12 @@
 .escala li::before { content:''; display:inline-block; width:22px; height:8px; border-radius:4px; margin-right:6px; vertical-align:1px; box-shadow:0 0 0 1px var(--cartao), 0 0 0 2px var(--linha); }
 .escala .c0::before { background:var(--c0); } .escala .c1::before { background:var(--c1); } .escala .c2::before { background:var(--c2); } .escala .c3::before { background:var(--c3); } .escala .c4::before { background:var(--c4); }
 #t-ficha { background:var(--toque); border-radius:12px; padding:12px 14px; } #t-ficha h3 { margin:0 0 4px; } #t-ficha p { margin:4px 0; }
+/* rever um dia */
+.pagina { --v0:#0a8f6a; --v1:#8c98ab; --v2:#df8b7c; --v3:#d4604f; --v4:#8f1518; --v5:#ffffff; }
+.escala [class^=v]::before { width:14px; height:14px; border-radius:50%; vertical-align:-2px; }
+.escala .v0::before { background:var(--v0); } .escala .v1::before { background:var(--v1); } .escala .v2::before { background:var(--v2); } .escala .v3::before { background:var(--v3); } .escala .v4::before { background:var(--v4); } .escala .v5::before { background:var(--v5); }
+.seta { min-width:42px; font-size:22px; line-height:1; } .periodo h2 { margin:0; font-size:20px; }
+.leitor { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:12px 0; }
+#v-play { min-width:92px; } #v-hora { font:700 30px/1 var(--cond); font-variant-numeric:tabular-nums; min-width:70px; }
+#v-tempo { flex:1 1 240px; min-width:0; height:42px; accent-color:var(--azul); }
+.leitor label { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--suave); } .leitor select { height:42px; padding:0 10px; border:1.5px solid var(--linha); border-radius:10px; background:var(--toque); color:var(--texto); font-size:16px; }
