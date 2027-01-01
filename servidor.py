@@ -31,8 +31,9 @@ import urllib.request
 import zipfile
 from array import array
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -1996,6 +1997,117 @@ def relatorio(nome, args):
     return 0
 
 
+# --------------------------------------------------------------- mapa de fundo
+
+URL_MAPA = os.environ.get('URL_MAPA', 'https://tiles.openfreemap.org')
+
+
+class MapaFundo:
+    """Cópia local do mapa de fundo da região de Braga, num só ficheiro MBTiles (SQLite), para o site não depender do OpenFreeMap a cada visita.
+
+    Renova-se uma vez por mês, em segundo plano. Enquanto não existir, o browser vai buscar o mapa ao OpenFreeMap."""
+    ZONA = (-8.80, 41.32, -8.05, 41.79)                  # um pouco maior do que a zona onde o mapa se pode mover
+    NIVEIS, IDADE, FIOS = range(7, 15), 30 * 86400, 4
+    LETRAS, GAMAS = ('Noto Sans Regular', 'Noto Sans Bold'), ('0-255', '256-511', '512-767', '768-1023', '8192-8447')
+
+    def __init__(self, caminho, obter=obter):
+        self.caminho, self.obter = caminho, obter
+        self.versao = self._ler_versao()
+
+    def _bd(self):
+        return sqlite3.connect(f'file:{self.caminho}?mode=ro', uri=True, timeout=10)
+
+    def _um(self, sql, args=()):
+        try:
+            bd = self._bd()
+            try:
+                x = bd.execute(sql, args).fetchone()
+                return x and x[0]
+            finally:
+                bd.close()
+        except sqlite3.Error:
+            return None
+
+    def _ler_versao(self):
+        return self._um("SELECT value FROM metadata WHERE name = 'version'")
+
+    def quadrados(self):
+        def xy(lon, lat, z):
+            n = 2 ** z
+            return int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+        o, s, e, n = self.ZONA
+        for z in self.NIVEIS:
+            (x0, y0), (x1, y1) = xy(o, n, z), xy(e, s, z)
+            yield from ((z, x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1))
+
+    def atualizar(self):
+        """Descarrega tudo para um ficheiro novo e só o troca se estiver completo."""
+        if self.versao and time.time() - os.path.getmtime(self.caminho) < self.IDADE:
+            return
+        fonte = json.loads(self.obter(URL_MAPA + '/planet', 2_000_000))
+        modelo, lista = fonte['tiles'][0], list(self.quadrados())
+
+        def um(q):
+            z, x, y = q
+            url = modelo.replace('{z}', str(z)).replace('{x}', str(x)).replace('{y}', str(y))
+            for tentativa in range(3):
+                try:
+                    return q, self.obter(url, 5_000_000)
+                except Exception:
+                    if tentativa == 2:
+                        raise
+                    time.sleep(2 + 3 * tentativa)
+        novo = self.caminho + '.novo'
+        if os.path.exists(novo):
+            os.unlink(novo)
+        os.makedirs(os.path.dirname(self.caminho), exist_ok=True)
+        bd = sqlite3.connect(novo)
+        try:
+            bd.executescript('''CREATE TABLE metadata (name TEXT, value TEXT);
+                CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB, PRIMARY KEY (zoom_level, tile_column, tile_row)) WITHOUT ROWID;
+                CREATE TABLE letras (tipo TEXT, gama TEXT, dados BLOB, PRIMARY KEY (tipo, gama)) WITHOUT ROWID;''')
+            cheios = 0
+            with ThreadPoolExecutor(self.FIOS) as fios:
+                for (z, x, y), dados in fios.map(um, lista):
+                    if dados:
+                        cheios += 1
+                        bd.execute('INSERT INTO tiles VALUES (?, ?, ?, ?)', (z, x, 2 ** z - 1 - y, gzip.compress(dados, 9, mtime=0)))       # no MBTiles as linhas contam-se de sul para norte
+            if cheios < .95 * len(lista):
+                raise ValueError(f'só {cheios} de {len(lista)} quadrados do mapa vieram com dados')
+            for tipo in self.LETRAS:
+                for gama in self.GAMAS:
+                    bd.execute('INSERT INTO letras VALUES (?, ?, ?)', (tipo, gama, gzip.compress(self.obter(f'{URL_MAPA}/fonts/{quote(tipo)}/{gama}.pbf', 2_000_000), 9, mtime=0)))
+            versao = hashlib.sha256(modelo.encode()).hexdigest()[:8] + str(int(time.time()))
+            bd.executemany('INSERT INTO metadata VALUES (?, ?)', {'name': 'Braga', 'format': 'pbf', 'version': versao, 'bounds': ','.join(map(str, self.ZONA)), 'minzoom': str(self.NIVEIS[0]),
+                           'maxzoom': str(self.NIVEIS[-1]), 'attribution': fonte.get('attribution') or '', 'json': json.dumps({'vector_layers': fonte.get('vector_layers', [])})}.items())
+            bd.commit()
+            bd.close()
+            os.replace(novo, self.caminho)
+        except BaseException:
+            bd.close()
+            if os.path.exists(novo):
+                os.unlink(novo)
+            raise
+        self.versao = versao
+        registar(f'mapa de fundo: {cheios} quadrados, {os.path.getsize(self.caminho) / 1e6:.1f} MB')
+
+    def resposta(self, caminho):
+        """(corpo comprimido, tipo) de /mapa/<caminho>, ou None."""
+        m = re.fullmatch(r'[0-9a-f]+/(\d\d?)/(\d{1,6})/(\d{1,6})\.pbf', caminho)
+        if m:
+            z, x, y = map(int, m.groups())
+            return self._um('SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?', (z, x, 2 ** z - 1 - y))
+        m = re.fullmatch(r'letras/([\w ]{1,40})/(\d{1,5}-\d{1,5})\.pbf', caminho)
+        return self._um('SELECT dados FROM letras WHERE tipo = ? AND gama = ?', m.groups()) if m else None
+
+    def local_js(self):
+        """O que o browser precisa de saber para usar a cópia local. Vazio se não a houver."""
+        if not self.versao:
+            return b''
+        x = {'versao': self.versao, 'zona': self.ZONA, 'min': self.NIVEIS[0], 'max': self.NIVEIS[-1], 'creditos': self._um("SELECT value FROM metadata WHERE name = 'attribution'") or ''}
+        return ('const MAPA_LOCAL = ' + json.dumps(x, ensure_ascii=False) + ';\n').encode()
+
+
 # ----------------------------------------------------------------- a aplicação
 
 class SemHorario(Exception):
@@ -2012,6 +2124,7 @@ class App:
         self.estradas = Estradas(os.path.join(self.dados, 'estradas.json'), obter)
         self.trinco, self.guardado = threading.Lock(), {}
         self.atrasos = Atrasos(os.path.join(self.dados, 'registo.db'))
+        self.mapa = MapaFundo(os.path.join(self.dados, 'mapa.mbtiles'), obter)
 
     # --- horário e percursos, em segundo plano
 
@@ -2066,6 +2179,10 @@ class App:
                     self.completar_estradas()
             except Exception:
                 registar(traceback.format_exc())
+            try:
+                self.mapa.atualizar()
+            except Exception as e:                       # fica o mapa que houver; tenta-se outra vez daqui a umas horas
+                registar('mapa de fundo falhou:', repr(e))
             time.sleep(6 * 3600 if self.horario else 60)
 
     def contar(self):
@@ -2238,6 +2355,8 @@ class Pedido(BaseHTTPRequestHandler):
             caminho = unquote(endereco.path)
             if caminho == '/api' or caminho.startswith('/api/'):
                 self._api(caminho[5:], dict(parse_qsl(endereco.query[:1000])))
+            elif caminho.startswith('/mapa/'):
+                self._mapa(caminho[6:])
             else:
                 self._ficheiro(caminho)
         except (ConnectionError, TimeoutError):
@@ -2270,6 +2389,21 @@ class Pedido(BaseHTTPRequestHandler):
         if not isinstance(corpo, bytes):
             corpo = json.dumps(corpo, ensure_ascii=False, separators=(',', ':')).encode()
         self._enviar(codigo, corpo, 'application/json; charset=utf-8', cache)
+
+    def _mapa(self, caminho):
+        mapa = self.app.mapa
+        if caminho == 'local.js':
+            return self._enviar(200, mapa.local_js(), 'text/javascript; charset=utf-8', 'no-cache')
+        gz = mapa.resposta(caminho)
+        if gz is None:
+            if caminho.startswith('letras/') and re.fullmatch(r'letras/[\w ]{1,40}/\d{1,5}-\d{1,5}\.pbf', caminho):      # letras raras: só no OpenFreeMap
+                self.send_response(302)
+                self.send_header('Location', f'{URL_MAPA}/fonts/{quote(caminho[7:])}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            return self._enviar(404, b'', 'application/x-protobuf', 'no-store')
+        self._enviar(200, gzip.decompress(gz), 'application/x-protobuf', 'public, max-age=604800', gz)
 
     def _ficheiro(self, caminho):
         if caminho in ('/estatisticas', '/ranking', '/atrasos', '/trocos'):

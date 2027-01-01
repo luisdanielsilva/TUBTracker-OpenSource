@@ -1,5 +1,11 @@
 'use strict';
-/* Desenho do mapa: dados do OpenStreetMap servidos pelo OpenFreeMap (esquema OpenMapTiles). */
+/* Desenho do mapa: dados do OpenStreetMap no esquema OpenMapTiles. Vêm da cópia guardada no nosso servidor (mapa/local.js);
+   se ela não existir, diretamente do OpenFreeMap. */
+function fonteMapa() {
+  if (typeof MAPA_LOCAL === 'undefined') return {fonte:{type:'vector', url:'https://tiles.openfreemap.org/planet'}, letras:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'};
+  const l = MAPA_LOCAL, base = new URL('mapa/', location.href).href;
+  return {fonte:{type:'vector', tiles:[`${base}${l.versao}/{z}/{x}/{y}.pbf`], minzoom:l.min, maxzoom:l.max, bounds:l.zona, attribution:l.creditos}, letras:base + 'letras/{fontstack}/{range}.pbf'};
+}
 const CORES = {
   claro: {fundo:'#eceff3', urbano:'#e6eaef', verde:'#d3e3cf', mata:'#c5d9c1', agua:'#a9c9e2', rua:'#ffffff', borda:'#d3d9e2', grande:'#ffffff', caminho:'#dde2e9',
     ferro:'#bcc4d0', predio:'#dfe3ea', predioAlto:'#cfd6e1', texto:'#4a5770', halo:'#f5f7fa', lugar:'#1f2c47', malha:'#8ea6cf',
@@ -9,7 +15,7 @@ const CORES = {
     leito:'#0b111c', percurso:'#6d9dff', paragem:'#121926', aro:'#8db6ff', luz:.25}
 };
 function estiloMapa(escuro) {
-  const c = CORES[escuro ? 'escuro' : 'claro'], om = 'openmaptiles';
+  const c = CORES[escuro ? 'escuro' : 'claro'], om = 'openmaptiles', {fonte, letras} = fonteMapa();
   const z = (...p) => ['interpolate', ['exponential', 1.6], ['zoom'], ...p];
   const classe = (...x) => ['match', ['get', 'class'], x, true, false];
   const nome = ['coalesce', ['get', 'name:pt'], ['get', 'name']];
@@ -21,8 +27,8 @@ function estiloMapa(escuro) {
   const menores = ['minor', 'service', 'busway', 'bus_guideway'], medias = ['secondary', 'tertiary'], grandes = ['motorway', 'trunk', 'primary'];
   return {
     version:8,
-    sources:{[om]:{type:'vector', url:'https://tiles.openfreemap.org/planet'}},
-    glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources:{[om]:fonte},
+    glyphs:letras,
     light:{anchor:'map', position:[1.4, 220, 38], color:'#ffffff', intensity:c.luz},
     layers:[
       {id:'fundo', type:'background', paint:{'background-color':c.fundo}},

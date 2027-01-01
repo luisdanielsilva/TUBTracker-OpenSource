@@ -7,7 +7,7 @@
 | 3 | 2026-12-31 | **Mapa 2D dos pontos de estrangulamento**: que troços causam os maiores atrasos, desenhados sobre o mapa. | Feito em `/trocos`; rever quando houver noites suficientes para comparar |
 | 4 | 2027-01-01 | **Desenhar uma zona no mapa** e ver lá a velocidade e os atrasos. | Ideia |
 | 5 | 2027-01-01 | **Rever um dia em vídeo**: todos os autocarros a andar, com a cor do atraso. | Ideia |
-| 6 | 2027-01-01 | **Mapa de fundo guardado no nosso servidor**, para não depender do OpenFreeMap. | Ideia, antes de divulgar o site |
+| 6 | 2027-01-01 | **Mapa de fundo guardado no nosso servidor**, para não depender do OpenFreeMap. | Feito em 2027-01-01 |
 
 ## Notas
 
@@ -46,5 +46,5 @@ Ideia a estudar: ordenar pelo **atraso à chegada** (fim do percurso), ou compen
 - Experimentar primeiro só com o MapLibre. [deck.gl](https://github.com/visgl/deck.gl) (MIT) está feito para isto, mas pesa cerca de 1,3 MB: só numa página própria.
 
 ### 6. Mapa de fundo próprio
-- Ferramenta: [PMTiles](https://github.com/protomaps/PMTiles): um só ficheiro com o mapa da região de Braga.
-- Falta ver: tamanho do ficheiro, adaptar o estilo do mapa, servir partes do ficheiro (pelo Caddy) e como o atualizar.
+- Feito com um ficheiro MBTiles (`dados/mapa.mbtiles`, cerca de 34 MB) em vez do PMTiles: o servidor lê-o sem programas novos e sem mexer no Caddy.
+- Renova-se sozinho uma vez por mês. Sem o ficheiro, o browser volta a usar o OpenFreeMap.

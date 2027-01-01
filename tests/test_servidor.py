@@ -1,5 +1,6 @@
 """Testes sem internet: python3 -m unittest discover tests"""
 import datetime as dt
+import gzip
 import io
 import json
 import os
@@ -610,6 +611,34 @@ class AoVivo(unittest.TestCase):
         self.assertEqual(len(pedidos), 2)
 
 
+class Fundo(unittest.TestCase):
+    def test_copia_do_mapa(self):
+        falhar = [True]
+
+        def obter(url, *_):
+            if url.endswith('/planet'):
+                return json.dumps({'tiles': ['http://x/{z}/{x}/{y}.pbf'], 'attribution': 'OSM'}).encode()
+            if falhar[0] and '/14/' in url:
+                raise urllib.error.URLError('x')
+            return url.encode()
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(s, 'registar'), mock.patch.object(s.time, 'sleep'):
+            m = s.MapaFundo(os.path.join(d, 'mapa.mbtiles'), obter)
+            self.assertEqual(m.local_js(), b'')
+            self.assertRaises(urllib.error.URLError, m.atualizar)
+            self.assertEqual(os.listdir(d), [])          # um mapa incompleto nunca fica
+            falhar[0] = False
+            m.atualizar()
+            m = s.MapaFundo(os.path.join(d, 'mapa.mbtiles'), obter)
+            v = json.loads(m.local_js()[19:-2])
+            self.assertEqual((v['versao'], v['creditos'], v['min'], v['max']), (m.versao, 'OSM', 7, 14))
+            self.assertEqual(gzip.decompress(m.resposta(m.versao + '/14/7808/6123.pbf')), b'http://x/14/7808/6123.pbf')
+            self.assertTrue(gzip.decompress(m.resposta('letras/Noto Sans Bold/0-255.pbf')).endswith(b'/fonts/Noto%20Sans%20Bold/0-255.pbf'))
+            for x in ('ab/14/1/1.pbf', 'ab/14/7808/6123', 'letras/../0-255.pbf', '', 'letras/Outra/0-255.pbf'):
+                self.assertIsNone(m.resposta(x))
+            falhar[0] = True
+            m.atualizar()                                # com menos de um mês, não pede nada
+
+
 class Site(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -656,10 +685,10 @@ class Site(unittest.TestCase):
         self.assertTrue(self.app.erro_horario)
         for c in ('estado', 'rede', 'veiculos', 'malha', 'paragem/B', 'viagem/t1', 'linha/2', 'atrasos/dias'):
             self.assertEqual(self.pedir('/api/' + c)[0], 200, c)
-        for c in ('/', '/estatisticas', '/ranking', '/atrasos', '/trocos'):
+        for c in ('/', '/estatisticas', '/ranking', '/atrasos', '/trocos', '/mapa/local.js'):
             self.assertEqual(self.pedir(c)[0], 200, c)
         for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/api/atrasos', '/api/atrasos/x', '/api/atrasos/dia?dia=ontem', '/api/atrasos/perfil?linha=zz', '/api/atrasos/perfil?linha=2&hora=x', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
-                  '/dados/tub.zip', '/vendor', '/%00'):
+                  '/dados/tub.zip', '/vendor', '/%00', '/mapa/x', '/mapa/../servidor.py', '/mapa/ab/14/1/1.pbf'):
             self.assertEqual(self.pedir(c)[0], 404, c)
         rede = json.loads(self.pedir('/api/rede')[2])
         self.assertEqual(rede['paragens'][0], ['A', 'Rua A', LAT, LON, ['2', '10'], ['LESTE']])
