@@ -659,7 +659,17 @@ window.TEXTOS_EN = {
 "Versão de #/#/#, às #.": "Version from #/#/#, at #.",
 "É a mais recente.": "It's the latest.",
 "Há uma versão mais nova.": "There's a newer version.",
-"Atualizar agora": "Update now"
+"Atualizar agora": "Update now",
+"Avisos ativos": "Active notifications",
+"Estão guardados, mas não vais receber nada enquanto não ligares os avisos.": "They're saved, but you won't receive anything until you turn notifications on.",
+"Apagar este aviso": "Delete this notification",
+"Aviso apagado.": "Notification deleted.",
+"Dias:": "Days:",
+"Aviso # min antes de o autocarro chegar.": "Notified # min before the bus arrives.",
+"Ver os próximos autocarros nesta paragem": "See the next buses at this stop",
+"a qualquer hora": "at any time",
+"Aviso # min antes, na paragem mais próxima que a app viu na última hora.": "Notified # min before, at the nearest stop the app saw in the last hour.",
+"Cria um em baixo.": "Create one below."
 };
 window.REGRAS_EN = [
   [/^(.+) · Onde anda o autocarro\? Braga ao vivo$/, (m, t) => `${t(m[1])} · Where's my bus? Braga live`],

@@ -11,7 +11,15 @@ function estado() {
   $('#a-ajuda').innerHTML = !A.suportado ? (iphone ? '<a href="instalar.html">Ver como instalar</a>. Depois abre a app pelo ícone e volta aqui.' : 'Experimenta no Chrome, no Edge ou no Firefox.') : 'Abre as definições do telemóvel ou do browser e autoriza as notificações deste site.';
   $('#a-ligar').hidden = sim || !A.suportado || negado; $('#a-testar').hidden = $('#a-desligar').hidden = !sim;
   $('#a-perto').checked = A.dados.perto;
-  $('#a-regras').innerHTML = A.dados.regras.map((r, i) => `<li><div class="item"><span class="num">${r.linha ? esc(linhas.get(r.linha) || '?') : '…'}</span><span><span translate="no">${esc(nomeParagem(r.paragem))}</span><small>${r.linha ? '' : '<span>Qualquer linha</span> · '}<span>das ${esc(r.de)} às ${esc(r.ate)}</span> · <span>${r.antes} min antes</span></small><small>${r.dias.map(x => `<span>${DIAS[x]}</span>`).join(', ')}</small></span><button type="button" class="botao" data-apagar="${i}">Apagar</button></div></li>`).join('') || '<li><p class="nota">Ainda não tens avisos.</p></li>';
+  const abertos = new Set([...document.querySelectorAll('#a-regras details[open]')].map(d => d.dataset.k));
+  const cartao = (chave, num, nome, resumo, dentro, qual) => `<li><details data-k="${esc(chave)}"${abertos.has(chave) ? ' open' : ''}><summary class="item"><span class="num">${num}</span><span>${nome}<small>${resumo}</small></span><i class="seta" aria-hidden="true"></i></summary><div class="dentro">${dentro}<button type="button" class="botao apagar" data-apagar="${qual}">Apagar este aviso</button></div></details></li>`;
+  const cartoes = A.dados.regras.map((r, i) => cartao(JSON.stringify(r), r.linha ? esc(linhas.get(r.linha) || '?') : '…', `<span translate="no">${esc(nomeParagem(r.paragem))}</span>`,
+    `${r.linha ? '' : '<span>Qualquer linha</span> · '}<span>das ${esc(r.de)} às ${esc(r.ate)}</span>`,
+    `<p><span>Dias:</span> ${r.dias.map(x => `<span>${DIAS[x]}</span>`).join(', ')}</p><p>Aviso ${r.antes} min antes de o autocarro chegar.</p><p><a href="./#paragem/${esc(encodeURIComponent(r.paragem))}">Ver os próximos autocarros nesta paragem</a></p>`, i));
+  if (A.dados.perto) cartoes.unshift(cartao('perto', '◎', '<span>Perto de mim</span>', '<span>Qualquer linha</span> · <span>a qualquer hora</span>', '<p>Aviso 3 min antes, na paragem mais próxima que a app viu na última hora.</p>', 'perto'));
+  $('#a-quantos').textContent = cartoes.length ? `(${cartoes.length})` : '';
+  $('#a-parados').hidden = sim || !cartoes.length;
+  $('#a-regras').innerHTML = cartoes.join('') || '<li><p class="nota">Ainda não tens avisos. Cria um em baixo.</p></li>';
 }
 /* O último aviso que chegou mesmo a este telemóvel: separa um problema nosso de um das definições. */
 async function ultimo() {
@@ -43,7 +51,7 @@ $('#a-perto').addEventListener('change', fazer(async e => {
   if (A.dados.perto && !App.posicao) App.localizar();     // quando a posição chegar, a casca envia a paragem
   if (A.dados.perto && !A.dados.ligado && A.suportado) await A.ligar(); else await A.gravar();
 }));
-$('#a-regras').addEventListener('click', fazer(async e => { const b = e.target.closest('[data-apagar]'); if (b) { A.dados.regras.splice(+b.dataset.apagar, 1); await A.gravar(); } }));
+$('#a-regras').addEventListener('click', fazer(async e => { const b = e.target.closest('[data-apagar]'); if (!b) return; if (b.dataset.apagar === 'perto') A.dados.perto = false; else A.dados.regras.splice(+b.dataset.apagar, 1); await A.gravar(); avisar('Aviso apagado.'); }));
 $('#n-linha').addEventListener('change', () => { porParagens(); if (!lerParagem()) $('#n-paragem').value = ''; });
 $('#a-nova').addEventListener('submit', async e => {
   e.preventDefault();
