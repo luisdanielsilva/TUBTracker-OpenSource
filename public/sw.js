@@ -11,7 +11,13 @@ addEventListener('push', e => e.waitUntil((async () => {
   } catch { /* sem rede: mostra-se o aviso simples */ }
   // O telemóvel exige que cada aviso recebido mostre alguma coisa.
   if (!avisos.length) avisos = [{titulo:'Autocarro a chegar · Bus arriving', texto:'Abre a app para ver · Open the app for details', etiqueta:'geral', url:'./'}];
-  await Promise.all(avisos.map(a => registration.showNotification(a.titulo, {body:a.texto, tag:a.etiqueta, renotify:true, icon:'icone-192.png', badge:'icone-aviso-96.png', data:{url:a.url}})));
+  let erro = '';
+  for (const a of avisos) {
+    try { await registration.showNotification(a.titulo, {body:a.texto, tag:a.etiqueta, renotify:true, icon:'icone-192.png', badge:'icone-aviso-96.png', data:{url:a.url}}); }
+    catch (e) { erro = String(e); await registration.showNotification(a.titulo, {body:a.texto, data:{url:a.url}}).then(() => { erro = ''; }, () => {}); }
+  }
+  // Fica escrito neste telemóvel, para a página Avisos poder dizer o que aconteceu ao último.
+  try { await (await caches.open('avisos')).put('ultimo-aviso', new Response(JSON.stringify({hora:Date.now(), titulo:avisos[0].titulo, erro}))); } catch { /* só serve para diagnóstico */ }
 })()));
 addEventListener('notificationclick', e => {
   e.notification.close();

@@ -13,6 +13,16 @@ function estado() {
   $('#a-perto').checked = A.dados.perto;
   $('#a-regras').innerHTML = A.dados.regras.map((r, i) => `<li><div class="item"><span class="num">${r.linha ? esc(linhas.get(r.linha) || '?') : '…'}</span><span><span translate="no">${esc(nomeParagem(r.paragem))}</span><small>${r.linha ? '' : '<span>Qualquer linha</span> · '}<span>das ${esc(r.de)} às ${esc(r.ate)}</span> · <span>${r.antes} min antes</span></small><small>${r.dias.map(x => `<span>${DIAS[x]}</span>`).join(', ')}</small></span><button type="button" class="botao" data-apagar="${i}">Apagar</button></div></li>`).join('') || '<li><p class="nota">Ainda não tens avisos.</p></li>';
 }
+/* O último aviso que chegou mesmo a este telemóvel: separa um problema nosso de um das definições. */
+async function ultimo() {
+  let u = null;
+  try { u = await (await (await caches.open('avisos')).match('ultimo-aviso'))?.json(); } catch { /* browser sem esta memória */ }
+  $('#a-ultimo').hidden = !u;
+  if (!u) return;
+  const d = new Date(u.hora), dois = x => String(x).padStart(2, '0');
+  $('#a-ultimo').innerHTML = `<span>Último aviso recebido neste telemóvel: dia ${dois(d.getDate())}/${dois(d.getMonth() + 1)}, às ${dois(d.getHours())}:${dois(d.getMinutes())}.</span> <span translate="no">${esc(u.titulo)}</span><br>` + (u.erro ? `<span>O telemóvel não o conseguiu mostrar:</span> <span translate="no">${esc(u.erro)}</span>` : `<span>Se não o viste, o telemóvel está a escondê-lo. ${iphone ? 'Vê em Definições, Notificações, Autocarros, e confirma que não tens um modo de Concentração ligado.' : 'Vê as notificações desta app ou do browser nas definições do telemóvel, e confirma que o modo Não incomodar está desligado.'}</span>`);
+}
+setInterval(ultimo, 3000); ultimo();
 const fazer = f => async (...a) => { try { avisar(); await f(...a); } catch (e) { avisar(e.message || 'Não foi possível guardar. Tenta outra vez.'); } estado(); };
 function porParagens() {
   const l = $('#n-linha').value;

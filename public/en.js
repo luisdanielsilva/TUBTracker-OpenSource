@@ -602,7 +602,12 @@ window.TEXTOS_EN = {
 "+# min": "+# min",
 "−# min": "−# min",
 "# km/h": "# km/h",
-"# s": "# s"
+"# s": "# s",
+"Último aviso recebido neste telemóvel: dia #/#, às #.": "Last notification received on this phone: day #/#, at #.",
+"O telemóvel não o conseguiu mostrar:": "The phone couldn't show it:",
+"Se não o viste, o telemóvel está a escondê-lo.": "If you didn't see it, the phone is hiding it.",
+"Vê em Definições, Notificações, Autocarros, e confirma que não tens um modo de Concentração ligado.": "Check Settings, Notifications, Autocarros, and make sure no Focus mode is on.",
+"Vê as notificações desta app ou do browser nas definições do telemóvel, e confirma que o modo Não incomodar está desligado.": "Check this app's or the browser's notifications in the phone settings, and make sure Do Not Disturb is off."
 };
 window.REGRAS_EN = [
   [/^(.+) · Onde anda o autocarro\? Braga ao vivo$/, (m, t) => `${t(m[1])} · Where's my bus? Braga live`],
