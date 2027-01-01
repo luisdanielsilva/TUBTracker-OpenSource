@@ -15,3 +15,6 @@
 #v-play { min-width:92px; } #v-hora { font:700 30px/1 var(--cond); font-variant-numeric:tabular-nums; min-width:70px; }
 #v-tempo { flex:1 1 240px; min-width:0; height:42px; accent-color:var(--azul); }
 .leitor label { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--suave); } .leitor select { height:42px; padding:0 10px; border:1.5px solid var(--linha); border-radius:10px; background:var(--toque); color:var(--texto); font-size:16px; }
+/* zona desenhada */
+.desenhar { align-items:center; } .desenhar span { font-size:15px; color:var(--suave); } .botao[aria-pressed=true] { background:var(--ambar); }
+.zona-horas li { grid-template-columns:92px minmax(0, 1fr) 76px 92px; } .zona-horas .eixo::before { left:0; } .zona-horas .eixo i { left:1px; background:var(--azul); border-radius:0 4px 4px 0; }

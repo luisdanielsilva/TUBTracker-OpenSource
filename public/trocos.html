@@ -32,8 +32,20 @@
     <p id="t-frase" class="frase" aria-live="polite"></p>
     <ul class="escala" aria-label="Tempo perdido por autocarro"><li class="c0">Menos de 15 s</li><li class="c1">15 a 45 s</li><li class="c2">45 s a 1,5 min</li><li class="c3">1,5 a 3 min</li><li class="c4">Mais de 3 min</li></ul>
     <p class="nota">Cor: tempo perdido por cada autocarro. Espessura: tempo perdido por todos num dia.</p>
+    <div class="filtros desenhar"><span>Ver só uma zona:</span><button type="button" class="botao" data-desenhar="rectangle">Desenhar retângulo</button><button type="button" class="botao" data-desenhar="polygon">Desenhar ponto a ponto</button><button type="button" class="botao" id="z-apagar" hidden>Apagar zona</button></div>
+    <p id="z-ajuda" class="nota" role="status" hidden></p>
     <div id="mapa-trocos" aria-label="Mapa dos troços lentos"></div>
     <div id="t-ficha" aria-live="polite" hidden></div>
+  </section>
+  <section aria-labelledby="t-zona" id="zona" hidden>
+    <h2 id="t-zona" tabindex="-1">A tua zona</h2>
+    <p id="z-frase" class="frase" aria-live="polite"></p>
+    <div id="z-resumo" class="resumo"></div>
+    <h3>Velocidade e atraso por hora</h3>
+    <ol id="z-horas" class="trocos zona-horas"></ol>
+    <h3 id="z-tpiores">Onde se perde mais, dentro da zona</h3>
+    <ol id="z-piores" class="trocos"></ol>
+    <p id="z-nota" class="nota"></p>
   </section>
   <section aria-labelledby="t-lista">
     <h2 id="t-lista">Onde se perde mais tempo ao todo</h2>

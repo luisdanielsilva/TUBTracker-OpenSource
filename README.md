@@ -49,6 +49,8 @@ If you run your own copy, please keep the limits in `servidor.py`: TUB's feeds a
 
 The code is under the MIT licence (`LICENSE`). It does not cover TUB's data, the map data, or the libraries and fonts in `public/vendor/`, which keep their own licences.
 
+On `/trocos` visitors can also draw an area (with Terra Draw) and see bus speed, lost time and delay inside it, hour by hour.
+
 The page `/rever` replays a day: every bus moving along its route, coloured by delay.
 
 The background map of the Braga area is copied once a month from OpenFreeMap to `dados/mapa.mbtiles` and served from `/mapa/`, so visitors do not depend on another site. Without that file, the browser loads it from OpenFreeMap.

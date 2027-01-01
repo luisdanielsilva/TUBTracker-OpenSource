@@ -88,9 +88,11 @@ function estiloPlano() {
   const larga = f => ['interpolate', ['linear'], ['zoom'], ...[[11, .5], [14, 1], [17, 2.4]].flatMap(([z, m]) => [z, ['*', m, ['interpolate', ['linear'], ['get', 'total'], 0, 2.5 + f, 20, 5 + f, 120, 10 + f, 480, 15 + f]]])];
   const desvio = ['interpolate', ['linear'], ['zoom'], ...[[11, .5], [14, 1], [17, 2.4]].flatMap(([z, m]) => [z, ['*', m, ['interpolate', ['linear'], ['get', 'total'], 0, 2.2, 20, 3.5, 120, 6, 480, 8.5]]])];
   const linha = {'line-cap':'round', 'line-join':'round', 'line-sort-key':['get', 'ordem']};
-  s.sources.trocos = vazio; s.sources.escolhido = vazio;
+  s.sources.trocos = vazio; s.sources.escolhido = vazio; s.sources.zona = vazio;
   s.layers = s.layers.filter(l => l.id !== 'predios');
   s.layers.splice(k, 0,
+    {id:'zona', type:'fill', source:'zona', paint:{'fill-color':'#1c6fe8', 'fill-opacity':.1}},
+    {id:'zona-borda', type:'line', source:'zona', layout:{'line-join':'round'}, paint:{'line-color':'#1c6fe8', 'line-width':2.5, 'line-dasharray':[3, 2]}},
     {id:'escolhido', type:'line', source:'escolhido', layout:linha, paint:{'line-color':'#14213a', 'line-width':larga(7), 'line-offset':desvio}},
     {id:'trocos-borda', type:'line', source:'trocos', layout:linha, paint:{'line-color':'#ffffff', 'line-width':larga(2), 'line-offset':desvio}},
     {id:'trocos', type:'line', source:'trocos', layout:linha, paint:{'line-color':['match', ['get', 'classe'], 0, '#8c98ab', 1, '#df8b7c', 2, '#d4604f', 3, '#ad2320', '#650d12'], 'line-width':larga(0), 'line-offset':desvio}});

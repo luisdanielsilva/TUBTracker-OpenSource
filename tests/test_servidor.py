@@ -449,6 +449,23 @@ class Quilometros(unittest.TestCase):
         self.r.receber(self.h, self.rotas, [], as_(11))
         self.assertEqual({x[0] for x in self.ver("SELECT viagem FROM previstas WHERE dia = '2026-12-30'")}, previstas)
 
+    def test_zona_desenhada(self):
+        for v, m0 in (('t1', 0), ('t2', 30)):
+            for k in range(6):                           # 5 m/s
+                self.ler(v, 300 * k, as_(12, m0 + k))
+        a = s.Atrasos(os.path.join(self.pasta.name, 'registo.db'))
+
+        def ver(x0, x1, horas=None):
+            lo = [LON + x / s.MX for x in (x0, x1, x1, x0)]
+            return a.zona(self.h, self.rotas, list(zip((LAT - .001, LAT - .001, LAT + .001, LAT + .001), lo)), horas, None, 30, as_(20))
+        r = ver(450, 1050)                               # B e C, e o troço entre elas
+        self.assertEqual((r['trocos'], r['paragens'], r['geral']['medicoes'], r['geral']['kmh'], r['geral']['n'], [x['id'] for x in r['horas']]), (1, 2, 2, 18.0, 4, [12]))
+        self.assertEqual(ver(450, 1100)['geral'], r['geral'])
+        self.assertEqual(ver(450, 1260)['trocos'], 2)    # já apanha metade de C-D
+        self.assertEqual(ver(450, 1050, [13])['geral'], {'medicoes': 0, 'kmh': None, 'n': 0, 'media': None, 'pontuais': None})
+        r = ver(5000, 6000)
+        self.assertEqual((r['trocos'], r['paragens'], r['horas'], r['piores']), (0, 0, [], []))
+
     def test_filme_de_um_dia(self):
         for k, m in ((0, 0), (1, 300), (2, 600), (12, 1050), (13, 1500)):        # 10 minutos sem sinal a meio
             self.ler('t1', m, as_(12, k))
@@ -712,7 +729,7 @@ class Site(unittest.TestCase):
         for c in ('/', '/estatisticas', '/ranking', '/atrasos', '/trocos', '/rever', '/mapa/local.js'):
             self.assertEqual(self.pedir(c)[0], 200, c)
         for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/api/atrasos', '/api/atrasos/x', '/api/atrasos/dia?dia=ontem', '/api/atrasos/perfil?linha=zz', '/api/atrasos/perfil?linha=2&hora=x', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
-                  '/dados/tub.zip', '/vendor', '/%00', '/mapa/x', '/mapa/../servidor.py', '/mapa/ab/14/1/1.pbf'):
+                  '/dados/tub.zip', '/vendor', '/%00', '/mapa/x', '/mapa/../servidor.py', '/api/atrasos/zona', '/api/atrasos/zona?area=abc', '/api/atrasos/zona?area=%7F%7F%7F', '/mapa/ab/14/1/1.pbf'):
             self.assertEqual(self.pedir(c)[0], 404, c)
         rede = json.loads(self.pedir('/api/rede')[2])
         self.assertEqual(rede['paragens'][0], ['A', 'Rua A', LAT, LON, ['2', '10'], ['LESTE']])

@@ -5,7 +5,7 @@
 | 1 | 2026-12-31 | **Rever a maneira de fazer o ranking dos mais atrasados** (página `/ranking`). O critério atual não convence totalmente; falta definir o que mudar. | Aberto |
 | 2 | 2026-12-31 | **Criar um horário realista** a partir dos tempos medidos em cada troço, por hora e tipo de dia. | À espera de dados |
 | 3 | 2026-12-31 | **Mapa 2D dos pontos de estrangulamento**: que troços causam os maiores atrasos, desenhados sobre o mapa. | Feito em `/trocos`; rever quando houver noites suficientes para comparar |
-| 4 | 2027-01-01 | **Desenhar uma zona no mapa** e ver lá a velocidade e os atrasos. | Ideia |
+| 4 | 2027-01-01 | **Desenhar uma zona no mapa** e ver lá a velocidade e os atrasos. | Feito em `/trocos` em 2027-01-01 |
 | 5 | 2027-01-01 | **Rever um dia em vídeo**: todos os autocarros a andar, com a cor do atraso. | Feito em `/rever` em 2027-01-01 |
 | 6 | 2027-01-01 | **Mapa de fundo guardado no nosso servidor**, para não depender do OpenFreeMap. | Feito em 2027-01-01 |
 
@@ -37,9 +37,9 @@ Ideia a estudar: ordenar pelo **atraso à chegada** (fim do percurso), ou compen
 - Só entram medições sem falhas de GPS; troços com poucas aparecem a cinzento.
 
 ### 4. Desenhar uma zona
-- Ferramenta: [Terra Draw](https://github.com/JamesLMilner/terra-draw) (MIT, cerca de 50 KB), só na página `/trocos`.
-- Mostrar os troços dentro da zona: velocidade, tempo perdido e linhas, por hora e tipo de dia. Os dados já existem.
-- Saber que troços caem na zona: conta simples no browser, ou [Turf](https://github.com/Turfjs/turf).
+- Feito com o Terra Draw, que só se carrega ao tocar em "Desenhar". As contas são do servidor, por isso o Turf não foi preciso.
+- A zona fica no endereço da página, para se poder guardar ou partilhar.
+- Um troço conta se pelo menos metade dele estiver dentro da zona.
 
 ### 5. Rever um dia
 - Feito só com o MapLibre; o deck.gl não foi preciso. Um dia inteiro são cerca de 360 KB.

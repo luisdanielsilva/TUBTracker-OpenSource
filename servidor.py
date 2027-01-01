@@ -1900,6 +1900,72 @@ class Atrasos:
             return {'dias': max(usados, 1), 'poucos': sum(x[0] < self.MEDICOES for x in escolha.values()), 'trocos': saida}
         return self._ler(('trocos', h.versao, horas, tipo, dias, desde, a_contar), 600, fazer)
 
+    def zona(self, h, rotas, poligono, horas, tipo, dias, agora):
+        """Velocidade, tempo perdido e atraso dentro de uma zona desenhada no mapa. poligono: [(lat, lon)].
+        Um troço conta se pelo menos metade dele estiver lá dentro; uma paragem, se estiver lá dentro."""
+        todos = self.trocos(h, rotas, horas, tipo, dias, agora)
+        if todos is None:
+            return None
+        desde, escolhidas = (hoje_em(agora) - dt.timedelta(dias)).isoformat(), frozenset(horas or range(24))
+
+        def base(bd):
+            """Tudo somado por hora, uma só vez: cada zona nova aproveita estas contas."""
+            pares, paragens = defaultdict(list), defaultdict(list)
+            for (dia,) in bd.execute('SELECT DISTINCT dia FROM viagens WHERE dia >= ?', (desde,)).fetchall():
+                if tipo and tipo_dia(dt.date.fromisoformat(dia)) != self.TIPOS[tipo]:
+                    continue
+                zero = inicio_dia(dt.date.fromisoformat(dia))
+                for a, b, hora, n, soma in bd.execute(f'''SELECT a.paragem, b.paragem, (a.hora - ?) / 3600 % 24, count(*), sum(b.hora - a.hora) FROM viagens v
+                        JOIN passagens a ON a.id_viagem = v.id JOIN passagens b ON b.id_viagem = a.id_viagem AND b.ordem = a.ordem + 1
+                        WHERE v.dia = ? AND a.ordem > 0 AND a.falha <= {FALHA_BOA} AND b.falha <= {FALHA_BOA} AND b.hora - a.hora BETWEEN 1 AND 1800 GROUP BY 1, 2, 3''', (zero, dia)):
+                    pares[a, b].append((hora, n, soma))
+                for p, hora, n, soma, pontuais in bd.execute(f'''SELECT p.paragem, (p.previsto - ?) / 3600 % 24, count(*), sum(p.hora - p.previsto), sum(abs(p.hora - p.previsto) <= {PONTUAL})
+                        {_ATRASOS} AND v.dia = ? GROUP BY 1, 2''', (zero, dia)):
+                    paragens[p].append((hora, n, soma, pontuais))
+            return dict(pares), dict(paragens)
+        medidos, passados = self._ler(('zona', h.versao, tipo, desde), 600, base)
+        desenhos = self._ler(('pares', h.versao), 86400, lambda bd: self._pares(h, rotas))
+        sul, norte, oeste, leste = (f(p[k] for p in poligono) for k in (0, 1) for f in (min, max))
+
+        def dentro(la, lo):
+            if not (sul <= la <= norte and oeste <= lo <= leste):
+                return False
+            sim = False
+            for (y0, x0), (y1, x1) in zip(poligono, poligono[1:] + poligono[:1]):
+                if (y0 > la) != (y1 > la) and lo < (x1 - x0) * (la - y0) / (y1 - y0) + x0:
+                    sim = not sim
+            return sim
+
+        def metade(par):
+            t = Traco([metros(*p) for p in descodificar(desenhos[par][1])])
+            n = max(4, min(40, round(t.comprimento / 15)))
+            marcas = [t.ponto(t.comprimento * (k + .5) / n) for k in range(n)]
+            return sum(dentro(y / MY, x / MX) for x, y in marcas) >= n / 2
+        la_dentro = {p for p in medidos if p in desenhos and metade(p)}
+        paragens = {i for i, (_, la, lo) in h.paragens.items() if dentro(la, lo)}
+        por_hora = defaultdict(lambda: [0, 0, 0, Conta()])           # medições, metros, segundos, atrasos
+        for p in la_dentro:
+            for hora, n, soma in medidos[p]:
+                x = por_hora[hora]
+                x[0] += n
+                x[1] += n * desenhos[p][0]
+                x[2] += soma
+        for p in paragens:
+            for hora, *c in passados.get(p, ()):
+                por_hora[hora][3].juntar(*c)
+
+        def ver(xs):
+            n, m, seg = (sum(x[k] for x in xs) for k in range(3))
+            c = Conta()
+            for x in xs:
+                c.juntar(x[3].n, x[3].soma, x[3].pontuais)
+            return {'medicoes': n, 'kmh': round(m / seg * 3.6, 1) if seg else None, **c.ver()}
+        trocos = [x for x in todos['trocos'] if (x['de'], x['para']) in la_dentro]
+        return {'dias': todos['dias'], 'trocos': len(la_dentro), 'paragens': len(paragens), 'linhas': sorted({l for p in la_dentro for l in desenhos[p][2]}, key=lambda x: (len(x), x)),
+                'perdido': round(sum(max(x['total'], 0) for x in trocos)), 'geral': ver([x for k, x in por_hora.items() if k in escolhidas]),
+                'horas': [{'id': k, **ver([por_hora[k]])} for k in sorted(por_hora, key=lambda k: (k - 4) % 24)],
+                'piores': [{k: x[k] for k in ('de', 'para', 'metros', 'tempo', 'perda', 'total', 'n')} for x in trocos[:3] if x['perda'] >= 15 and x['total'] > 0]}
+
     BURACO = 300                                         # s sem posições: o autocarro desaparece do filme em vez de atravessar a cidade
 
     def filme(self, h, rotas, dia):
@@ -2344,10 +2410,17 @@ class App:
         if i == 'ranking' and dia and q.get('periodo') in a.MINIMO and q.get('grupo') in ('linhas', 'veiculos', 'paragens', 'trocos'):
             h, rotas, _ = self._tudo()
             return a.ranking(h, q['periodo'], dia, q['grupo'], time.time(), rotas)
-        if i == 'trocos' and q.get('tipo', '') in ('', *a.TIPOS) and re.fullmatch(r'(\d\d?-\d\d?)?', q.get('horas', '')):
+        if i in ('trocos', 'zona') and q.get('tipo', '') in ('', *a.TIPOS) and re.fullmatch(r'(\d\d?-\d\d?)?', q.get('horas', '')):
             x = [int(n) % 24 for n in q['horas'].split('-')] if q.get('horas') else None
             h, rotas, _ = self._tudo()
-            return a.trocos(h, rotas, x and [(x[0] + k) % 24 for k in range((x[1] - x[0]) % 24 or 24)], q.get('tipo') or None, dias, time.time())
+            filtros = x and [(x[0] + k) % 24 for k in range((x[1] - x[0]) % 24 or 24)], q.get('tipo') or None, dias, time.time()
+            if i == 'trocos':
+                return a.trocos(h, rotas, *filtros)
+            try:
+                poligono = descodificar(q.get('area', ''))
+            except (IndexError, ValueError):
+                return None
+            return a.zona(h, rotas, poligono, *filtros) if 3 <= len(poligono) <= 100 and all(40 < la < 43 and -10 < lo < -7 for la, lo in poligono) else None
         if i == 'filme' and dia:
             h, rotas, _ = self._tudo()
             return a.filme(h, rotas, dia)
