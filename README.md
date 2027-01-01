@@ -28,6 +28,8 @@ Reports (add a date and/or `--csv`):
 
 The app shell (`public/casca.js`) puts the bar, the menu, the position and the notifications on every page. Pages: `/rotas` (routes, fare zones, timetables), `/perto` (stops, ticket offices, agents), `/avisos` (notifications), `/apoio` (contacts and form), `/informacoes` (TUB's published contacts).
 
+- **Journeys** (`/caminho`): `caminhos.py` finds the earliest arrival with up to 2 changes (RAPTOR), using the timetable, live predictions and known detours. The phone sends only nearby stop numbers, never a position. Streets and places are searched on the phone in `public/lugares.json` (© OpenStreetMap contributors, ODbL).
+- **Next bus** (`/proximo`): the nearest stop, or any other.
 - **Languages:** the pages are written in Portuguese. `public/idioma.js` swaps the texts for the English ones in `public/en.js`. New text needs an entry there.
 - **Notifications:** `comunicar.py` uses Web Push without a payload; the phone fetches the text. It needs the `openssl` command. The signing key is created in `dados/vapid.pem`: losing it means everyone has to turn notifications on again. The server never receives a position, only the nearest stop's number.
 - **Detours:** `Desvios` in `servidor.py` compares the last 5 days of GPS with the planned streets. Stops that buses stopped serving are marked on the pages, send no notifications, and their false passing times stay out of the averages. A stop clears itself once buses are seen there again.

@@ -7,6 +7,8 @@
   const i = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const MENU = [
     ['./', 'Início', '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>'],
+    ['caminho.html', 'Como chegar', '<path d="M12 3 21 12 12 21 3 12z"/><path d="M9 15v-3h6M13 9.500l2.500 2.500-2.500 2.500"/>'],
+    ['proximo.html', 'Próximo autocarro', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>'],
     ['rotas.html', 'Linhas', '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.5 5H15a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h6.5"/>'],
     ['perto.html', 'Perto de mim', '<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'],
     ['avisos.html', 'Avisos', '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>'],

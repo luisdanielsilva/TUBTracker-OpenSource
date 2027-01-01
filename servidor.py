@@ -37,6 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
+from caminhos import Caminhos
 from comunicar import Avisos, Mensagens
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -2467,6 +2468,7 @@ class App:
         self.atrasos = Atrasos(os.path.join(self.dados, 'registo.db'))
         self.mapa = MapaFundo(os.path.join(self.dados, 'mapa.mbtiles'), obter)
         self.desvios, self.eventos = Desvios(), Eventos()
+        self.caminhos = Caminhos(inicio_dia, hoje_em, metros, prever)
         self.avisos, self.mensagens = Avisos(self.dados, SITE), Mensagens(self.dados)
 
     # --- horário e percursos, em segundo plano
@@ -2667,6 +2669,35 @@ class App:
         if nome not in guardado:
             guardado[nome] = json.dumps(fazer(h, rotas), ensure_ascii=False, separators=(',', ':')).encode()
         return guardado[nome]
+
+    def api_caminho(self, q):
+        """Como ir de umas paragens a outras: ?de=paragem:metros,…&para=paragem:metros,…&quando=epoch"""
+        h, rotas, _ = self._tudo()
+        agora = time.time()
+        try:
+            lados = []
+            for nome in ('de', 'para'):
+                lado = {i: int(m) for i, m in (x.rsplit(':', 1) for x in q.get(nome, '').split(',')[:40])}
+                if any(i not in h.paragens or not 0 <= m <= 5000 for i, m in lado.items()):
+                    return None
+                lados.append(lado)
+            quando = int(q['quando']) if q.get('quando') else int(agora)
+        except ValueError:
+            return None
+        if not agora - 86400 <= quando <= agora + 60 * 86400:
+            return None
+        self.vivo.atualizar()
+        agora = time.time()
+        achados = self.caminhos.procurar(h, *lados, quando, agora, self.vivo.previsoes_validas(agora), self.desvios.mapa)
+
+        def perna(p):
+            v, a, b = p['viagem'], p['a'], p['b']
+            traco, sitios = rotas.rota(v.padrao)
+            return {'viagem': v.id, 'linha': v.linha, 'destino': v.destino, 'de': p['de'], 'para': p['para'], 'sai': int(p['sai']), 'chega': int(p['chega']),
+                    'horario': p['zero'] + v.part[a], 'vivo': p['vivo'], 'paragens': b - a, 'coroas': sorted({h.coroas.get(s, '') for s in v.paragens[a:b + 1]} - {''}),
+                    'tracado': codificar_metros(simplificar(traco.corte(sitios[a], sitios[b]), .5))}
+        return {'agora': int(agora), 'quando': quando, 'valido_ate': h.valido_ate and h.valido_ate.isoformat(),
+                'caminhos': [{'partida': int(x['partida']), 'chegada': int(x['chegada']), 'pernas': [perna(p) for p in x['pernas']]} for x in achados]}
 
     def api_versao(self):
         """Quando mudou o último ficheiro do site. A app compara com a versão que tem aberta e atualiza-se."""
@@ -2882,11 +2913,11 @@ class Pedido(BaseHTTPRequestHandler):
     def _api(self, caminho, parametros):
         nome, _, i = caminho.partition('/')
         com_id = nome in ('paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos')
-        if nome not in ('estado', 'versao', 'rede', 'veiculos', 'malha', 'hoje', 'paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos') or com_id != bool(i):
+        if nome not in ('estado', 'versao', 'caminho', 'rede', 'veiculos', 'malha', 'hoje', 'paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos') or com_id != bool(i):
             return self._json(404, {'erro': 'Endereço desconhecido.'})
         try:
             funcao = getattr(self.app, 'api_' + nome)
-            r = funcao(i, parametros) if nome in ('atrasos', 'horarios', 'avisos') else funcao(i) if com_id else funcao()
+            r = funcao(parametros) if nome == 'caminho' else funcao(i, parametros) if nome in ('atrasos', 'horarios', 'avisos') else funcao(i) if com_id else funcao()
         except SemHorario:
             motivo = self.app.erro_horario
             return self._json(503, {'erro': 'O horário da TUB ainda não está disponível' + (f': {motivo}.' if motivo else '. Está a ser carregado.')})

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Próximo autocarro · Autocarros de Braga</title>
+<meta name="description" content="O próximo autocarro na paragem mais perto de ti, ou noutra à tua escolha, em Braga. Site não oficial.">
+<script src="idioma.js"></script>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#d00a16">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="pagina">
+<script src="casca.js"></script>
+<header class="cimo">
+  <h1>Próximo autocarro</h1>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main class="estreita">
+  <div class="campo"><label for="x-q">Paragem</label><input id="x-q" type="text" placeholder="Outra paragem, rua ou sítio" autocapitalize="off" spellcheck="false"></div>
+  <p><button type="button" id="x-eu" class="botao">A mais perto de mim</button></p>
+  <section id="x-paragem" aria-live="polite"><p class="nota">A ver onde estás…</p></section>
+  <section aria-labelledby="x-t" id="x-outras-c" hidden><h2 id="x-t">Outras paragens por perto</h2><ul id="x-outras" class="lista"></ul></section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="comum.js"></script>
+<script src="procura.js"></script>
+<script src="proximo.js"></script>
+</body>
+</html>

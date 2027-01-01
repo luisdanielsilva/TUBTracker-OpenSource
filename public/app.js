@@ -499,7 +499,7 @@ function porLinha() { const n = new Map(); for (const c of carros.values()) n.se
 function vistaInicio() {
   const n = porLinha(), ativas = [...linhas.values()].filter(l => n.has(l.id)), paradas = [...linhas.values()].filter(l => !n.has(l.id));
   const fav = favoritas.map(i => paragens.get(i)).filter(Boolean);
-  let h = cartaoProxima() + `<p class="circular${aoVivo && carros.size ? '' : ' parado'}"><b>${carros.size}</b> ${carros.size === 1 ? 'autocarro' : 'autocarros'} a circular</p>`;
+  let h = '<nav class="atalhos" aria-label="Atalhos"><a href="caminho.html">Como chegar</a><a href="proximo.html">Próximo autocarro</a></nav>' + cartaoProxima() + `<p class="circular${aoVivo && carros.size ? '' : ' parado'}"><b>${carros.size}</b> ${carros.size === 1 ? 'autocarro' : 'autocarros'} a circular</p>`;
   h += '<h3>As tuas paragens</h3>' + (fav.length ? lista(fav.map(p => itemParagem(p))) : '<p class="nota">Abre uma paragem e toca em «Guardar» para a teres sempre aqui.</p>');
   if (eu) {
     h += '<h3>Perto de ti</h3>';

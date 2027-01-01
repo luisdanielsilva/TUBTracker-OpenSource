@@ -111,7 +111,7 @@ function estiloFilme() {
   return s;
 }
 /* Mapa plano de uma linha, com a cor da coroa tarifária, ou com os sítios perto da pessoa. */
-const COR_COROA = ['match', ['get', 'coroa'], '1', '#0b5394', '2', '#d00a16', '#55627a'];
+const COR_COROA = ['match', ['get', 'coroa'], '1', '#0b5394', '2', '#d00a16', 'pe', '#8b95a7', '#55627a'];
 function estiloSitios() {
   const s = estiloMapa(false), vazio = {type:'geojson', data:{type:'FeatureCollection', features:[]}}, redondo = {'line-cap':'round', 'line-join':'round'};
   for (const f of ['percurso', 'sitios', 'eu']) s.sources[f] = vazio;
