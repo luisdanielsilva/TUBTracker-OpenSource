@@ -7,6 +7,8 @@
 <meta name="description" content="Vê os autocarros de Braga em tempo real num mapa 3D e quantos minutos faltam em cada paragem. Site não oficial.">
 <meta name="theme-color" content="#14213a">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
 <link rel="manifest" href="app.webmanifest">
 <link rel="preload" href="vendor/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
@@ -20,7 +22,7 @@
   <button id="pega" type="button" aria-expanded="false" aria-label="Abrir ou fechar o painel"><span></span></button>
   <header>
     <h1>Onde anda o autocarro?</h1>
-    <p class="oficial">Site não oficial</p>
+    <p class="oficial">Site não oficial<span class="so-telemovel"> · <a href="instalar.html">Instalar no telemóvel</a></span></p>
     <form id="procura" role="search" autocomplete="off">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
       <input id="caixa" type="search" placeholder="Paragem ou linha" aria-label="Procurar paragem ou linha" enterkeyhint="search" autocapitalize="off" spellcheck="false">
@@ -52,6 +54,8 @@
   </ul>
   <h3>Estatísticas</h3>
   <p><a href="estatisticas">Ver estatísticas dos atrasos</a>: resumo, ranking e troços mais lentos.</p>
+  <div class="so-browser"><h3>Instalar no telemóvel</h3>
+  <p><a href="instalar.html">Pôr o ícone no ecrã principal</a>, para abrir o site como uma app.</p></div>
   <h3>Contacto</h3>
   <p>Dúvidas, erros ou sugestões sobre este site: <a href="mailto:singleuseapp@gmail.com">singleuseapp@gmail.com</a></p>
   <h3>Créditos</h3>

@@ -1,0 +1,12 @@
+.pagina .instalar { max-width:680px; } .cimo:has(+ .instalar) { max-width:680px; }
+.abertura { display:flex; gap:18px; align-items:center; } .abertura p { margin:0 0 12px; font-size:17px; } .abertura p:last-child { margin-bottom:0; }
+.exemplo { flex:none; display:grid; justify-items:center; gap:5px; font-size:13px; } .exemplo img { display:block; }
+.passos { background:var(--cartao); border-radius:18px; margin-bottom:16px; padding:0 18px; }
+.passos summary { min-height:56px; display:flex; align-items:center; justify-content:space-between; cursor:pointer; font:700 24px/1.1 var(--cond); list-style:none; }
+.passos summary::-webkit-details-marker { display:none; }
+.passos summary::after { content:''; width:9px; height:9px; border:solid var(--suave); border-width:0 2px 2px 0; transform:rotate(45deg); margin-right:4px; } .passos[open] summary::after { transform:rotate(225deg); }
+.passos ol { list-style:none; counter-reset:passo; margin:0; padding:0; }
+.passos li { counter-increment:passo; position:relative; padding:10px 0 10px 44px; font-size:17px; line-height:1.45; }
+.passos li::before { content:counter(passo); position:absolute; left:0; top:8px; width:30px; height:30px; border-radius:50%; background:var(--ambar); color:#14213a; display:grid; place-items:center; font:700 18px/1 var(--cond); }
+.passos li svg { width:22px; height:22px; vertical-align:-5px; color:var(--azul); } .passos .nota { padding-bottom:16px; }
+@media (max-width:420px) { .abertura { gap:14px; align-items:flex-start; } }

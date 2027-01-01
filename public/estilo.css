@@ -167,3 +167,8 @@ dialog p { margin:4px 0 18px; font-size:15px; }
   .maplibregl-ctrl-top-left { max-width:calc(100vw - 84px); top:env(safe-area-inset-top); }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+
+/* instalar como app: o convite só aparece em telemóveis e desaparece dentro da app */
+.so-telemovel { display:none; } .so-telemovel a { color:var(--azul); font-weight:600; text-decoration:none; display:inline-block; padding:4px 0; }
+@media (hover:none) and (pointer:coarse) { .so-telemovel { display:inline; } }
+@media (display-mode:standalone) { .so-telemovel, .so-browser { display:none; } }

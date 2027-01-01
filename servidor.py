@@ -2536,7 +2536,7 @@ class Pedido(BaseHTTPRequestHandler):
         self._enviar(200, gzip.decompress(gz), 'application/x-protobuf', 'public, max-age=604800', gz)
 
     def _ficheiro(self, caminho):
-        if caminho in ('/estatisticas', '/ranking', '/atrasos', '/trocos', '/rever'):
+        if caminho in ('/estatisticas', '/ranking', '/atrasos', '/trocos', '/rever', '/instalar'):
             caminho += '.html'
         real = os.path.realpath(os.path.join(PUBLICO, caminho.lstrip('/') or 'index.html')) if '\0' not in caminho else ''
         if not real.startswith(os.path.realpath(PUBLICO) + os.sep) or not os.path.isfile(real):

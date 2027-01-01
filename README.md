@@ -26,6 +26,8 @@ Reports (add a date and/or `--csv`):
     python3 servidor.py --paragens               # average time at each stop
     python3 servidor.py --transito               # bus speed by hour on the streets listed in TROCOS
 
+The page `/instalar` explains how to add the site to a phone's home screen. `deploy/icones.py` redraws the PNG icons from `public/icone.svg`.
+
 The chart button on the map opens `/estatisticas`: a summary of the last full day, with tabs for the ranking, the delays and the slow sections.
 
 The page `/ranking` shows who runs latest by day, week or month: lines, buses, stops and sections. The criterion is in one place, `Atrasos.criterio` in `servidor.py`.

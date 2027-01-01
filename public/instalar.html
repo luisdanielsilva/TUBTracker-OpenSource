@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Instalar no telemóvel · Autocarros de Braga</title>
+<meta name="description" content="Como pôr o mapa dos autocarros de Braga no ecrã principal do iPhone ou do Android, como uma app. Site não oficial.">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#14213a">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="instalar.css">
+</head>
+<body class="pagina">
+<header class="cimo">
+  <a class="volta" href="./">Mapa ao vivo</a>
+  <h1>Instalar no telemóvel</h1>
+  <p class="oficial">Site não oficial</p>
+</header>
+<main class="instalar">
+  <section class="abertura">
+    <figure class="exemplo" aria-hidden="true"><img src="icone-192.png" alt="" width="72" height="72"><span>Autocarros</span></figure>
+    <div>
+      <p>Põe o mapa dos autocarros no ecrã principal. Abre com um toque e em ecrã inteiro, como uma app. É grátis, não passa por nenhuma loja e quase não ocupa espaço.</p>
+      <button id="i-instalar" type="button" class="principal" hidden>Instalar agora</button>
+      <p id="i-estado" class="frase" role="status" hidden></p>
+    </div>
+  </section>
+
+  <details id="iphone" class="passos" open>
+    <summary>iPhone e iPad</summary>
+    <ol>
+      <li>Abre <b>tub.singleuseapps.com</b> no <b>Safari</b>.</li>
+      <li>Toca em <b>Partilhar</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg>. Se não o vires, toca primeiro em <b>•••</b>, ao lado do endereço.</li>
+      <li>Desce na lista e escolhe <b>Adicionar ao ecrã principal</b> <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>.</li>
+      <li>Se aparecer <b>Abrir como aplicação web</b>, deixa essa opção ligada.</li>
+      <li>Toca em <b>Adicionar</b>.</li>
+    </ol>
+    <p class="nota">Não encontras “Adicionar ao ecrã principal”? No fim da lista, toca em “Editar ações” e acrescenta-a.</p>
+  </details>
+
+  <details id="android" class="passos" open>
+    <summary>Android</summary>
+    <ol>
+      <li>Abre <b>tub.singleuseapps.com</b> no <b>Chrome</b>.</li>
+      <li>Toca no menu <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v.01M12 12v.01M12 19v.01" stroke-width="3.5"/></svg>, ao lado do endereço.</li>
+      <li>Escolhe <b>Adicionar ao ecrã principal</b> ou <b>Instalar</b>. O nome muda com a versão do Chrome.</li>
+      <li>Confirma em <b>Instalar</b>.</li>
+    </ol>
+    <p class="nota">Noutros browsers, como o da Samsung, procura no menu uma opção para adicionar a página ao ecrã principal.</p>
+  </details>
+
+  <section class="texto">
+    <h2>Bom saber</h2>
+    <ul>
+      <li><b>Abriste esta página dentro de outra app</b>, como o WhatsApp, o Instagram ou o Facebook? Abre-a primeiro no Safari ou no Chrome. Dentro dessas apps, a opção pode não aparecer.</li>
+      <li><b>Precisa de internet</b>, porque as posições dos autocarros chegam em direto.</li>
+      <li><b>Atualiza-se sozinha.</b> É sempre a versão mais recente do site.</li>
+      <li><b>“Perto de mim”</b> pode voltar a pedir autorização para usar a localização. Ela nunca sai do teu telemóvel.</li>
+      <li><b>As paragens favoritas</b> que guardaste no browser podem não aparecer na app do iPhone. Nesse caso, volta a marcá-las.</li>
+      <li><b>Para remover</b>, mantém o dedo no ícone e escolhe remover, apagar ou desinstalar.</li>
+    </ul>
+  </section>
+</main>
+<script src="instalar.js"></script>
+</body>
+</html>

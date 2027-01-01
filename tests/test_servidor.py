@@ -733,6 +733,12 @@ class Site(unittest.TestCase):
             self.assertEqual(self.pedir(c)[0], 404, c)
         rede = json.loads(self.pedir('/api/rede')[2])
         self.assertEqual(rede['paragens'][0], ['A', 'Rua A', LAT, LON, ['2', '10'], ['LESTE']])
+        self.assertIn('Adicionar ao ecrã principal', self.pedir('/instalar')[2].decode())
+        manifesto = json.loads(self.pedir('/app.webmanifest')[2])
+        for i in manifesto['icons'][:3]:                 # o Android exige PNG de 192 e 512; o tamanho tem de ser o anunciado
+            codigo, cab, png = self.pedir('/' + i['src'])
+            self.assertEqual((codigo, cab['Content-Type'], png[:4]), (200, 'image/png', b'\x89PNG'))
+            self.assertEqual('x'.join(str(int.from_bytes(png[k:k + 4], 'big')) for k in (16, 20)), i['sizes'])
         cab = self.pedir('/vendor/maplibre-gl.js', **{'Accept-Encoding': 'gzip'})[1]
         self.assertEqual((cab['Content-Encoding'], cab['X-Content-Type-Options']), ('gzip', 'nosniff'))
         self.assertIn('604800', cab['Cache-Control'])
