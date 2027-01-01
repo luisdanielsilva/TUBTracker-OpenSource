@@ -768,5 +768,63 @@ class Site(unittest.TestCase):
         self.assertIn('604800', cab['Cache-Control'])
 
 
+
+class TestDesvios(unittest.TestCase):
+    def setUp(self):
+        self.d = s.Desvios()
+        self.rua = s.Traco([(0, 0), (1000, 0)])          # uma rua a direito, com a paragem do meio aos 500 m
+
+    def ver(self, pontos, passo=60):
+        l = []
+        for n, (x, y) in enumerate(pontos):
+            l.append((n * passo, x, y, None if abs(y) > 50 else x))
+        return [(k, ok) for k, ok, _ in self.d.ver(l, self.rua, [0, 500, 1000], [(0, 0), (500, 5), (1000, 0)])]
+
+    def test_ver(self):
+        self.assertEqual(self.ver([(100, 0), (480, 0), (900, 0)]), [(1, True)])
+        self.assertEqual(self.ver([(100, 0), (300, 150), (700, 150), (900, 0)]), [(1, False)])     # foi pela rua de cima
+        self.assertEqual(self.ver([(100, 0), (900, 0)]), [])                                       # passou entre duas leituras: não se sabe
+        self.assertEqual(self.ver([(100, 0), (300, 150), (700, 150), (900, 0)], 200), [])          # falhou o sinal
+        self.assertEqual(self.ver([(100, 0), (300, 0)]), [])                                       # ainda não chegou lá
+
+    def test_decidir(self):
+        from types import SimpleNamespace as N
+        h = N(linhas={'a': ('1', ''), 'b': ('2', '')}, linhas_paragem={'p': ['a', 'b']})
+        def por(linha, *passou):
+            for x in passou:
+                self.d.linhas[linha, 'p'].append((x, 0 if x else 100))
+                self.d.paragens['p'].append((x, 0 if x else 100))
+            self.d._decidir(h)
+        por('a', *[False] * 4)
+        self.assertEqual(self.d.mapa, {})                                                          # ainda são poucas
+        por('a', *[False] * 4)
+        self.assertEqual((self.d.mapa, self.d.fechadas), ({('a', 'p'): 100, ('b', 'p'): 100}, {'p'}))
+        por('b', True, True)
+        self.assertEqual((self.d.mapa, self.d.fechadas), ({('a', 'p'): 100}, set()))               # só a linha 1 é que desvia
+        por('a', True, True)
+        self.assertEqual(self.d.mapa, {})                                                          # a rua reabriu
+
+
+
+class TestEventos(unittest.TestCase):
+    def ver(self, pontos, horas=(0, 0, 0)):
+        rua = s.Traco([(0, 0), (3000, 0)])
+        l = [(n * 60, x, y, None if abs(y) > 50 else x) for n, (x, y) in enumerate(pontos)]
+        return [(e['tipo'], e['inicio'], e['fim'], round(e['metros']), e['ordem'], e['aberto']) for e in s.Eventos().ver(l, rua, [0, 1500, 3000], horas)]
+
+    def test_desvio(self):
+        self.assertEqual(self.ver([(600, 0), (900, 120), (1300, 200), (1900, 0)]), [('desvio', 60, 120, 200, 0, False)])
+        self.assertEqual(self.ver([(600, 0), (900, 200), (1900, 0)]), [])                          # uma só leitura pode ser erro do GPS
+        self.assertEqual(self.ver([(600, 0), (900, 70), (1300, 80), (1900, 0)]), [])               # perto de mais para contar
+        self.assertEqual(self.ver([(600, 0), (900, 150), (1300, 300), (1500, 400)]), [('desvio', 60, 180, 400, 0, True)])
+        self.assertEqual(self.ver([(2900, 0), (3000, 150), (3000, 300), (3000, 400)]), [])         # já tinha acabado a viagem
+
+    def test_parado(self):
+        self.assertEqual(self.ver([(900, 0)] + [(1500, 0)] * 7 + [(2000, 0)]), [('paragem', 60, 420, 0, 1, False)])
+        self.assertEqual(self.ver([(900, 0)] + [(1500, 0)] * 5 + [(2000, 0)]), [])                 # 4 minutos
+        self.assertEqual(self.ver([(900, 0)] + [(1500, 0)] * 7 + [(2000, 0)], (0, 420, 900)), [])  # adiantado, à espera da hora
+        self.assertEqual(self.ver([(20, 0)] * 9 + [(900, 0)]), [])                                 # no terminal é normal
+
+
 if __name__ == '__main__':
     unittest.main()

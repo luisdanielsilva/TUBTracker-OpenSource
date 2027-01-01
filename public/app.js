@@ -531,13 +531,20 @@ function cartaoProxima() {
   const m = maisPerto();
   if (!m) return '<section class="proxima"><h3>A paragem mais próxima de ti</h3><p>Estás longe de Braga: não há paragens por perto.</p></section>';
   const ps = m.p.id === proxima && proximaDados ? proximaDados.passagens.filter(x => x.hora > agora() - 30).slice(0, 3) : null;
-  return `<section class="proxima"><h3>A paragem mais próxima de ti</h3><a class="item" ${ligacao('paragem', m.p.id)}><span><b translate="no">${esc(m.p.nome)}</b><small>${esc(m.p.destinos.length ? `para ${m.p.destinos.join(', ')}` : '')}</small></span><em>${distancia(m.d)}</em></a>${ps ? lista(ps.length ? ps.map(linhaChegada) : ['<li class="vazio">Não há autocarros nos próximos 90 minutos.</li>'], 'letreiro') : '<p>A ver os próximos autocarros…</p>'}</section>`;
+  return `<section class="proxima"><h3>A paragem mais próxima de ti</h3><a class="item" ${ligacao('paragem', m.p.id)}><span><b translate="no">${esc(m.p.nome)}</b><small>${esc(m.p.destinos.length ? `para ${m.p.destinos.join(', ')}` : '')}</small></span><em>${distancia(m.d)}</em></a>${ps ? notaDesvio(proximaDados.desvio) + lista(ps.length ? ps.map(linhaChegada) : ['<li class="vazio">Não há autocarros nos próximos 90 minutos.</li>'], 'letreiro') : '<p>A ver os próximos autocarros…</p>'}</section>`;
 }
 
+/* Quando o GPS mostra que os autocarros deixaram de passar aqui (obras, ruas cortadas). */
+function notaDesvio(d) {
+  if (!d) return '';
+  const l = d.linhas.map(esc).join(', '), perto = d.perto.map(([id, m, ls]) => `<a ${ligacao('paragem', id)}><span translate="no">${esc(paragens.get(id)?.nome || id)}</span></a> (${distancia(m)}, <span>${ls.length > 1 ? 'linhas' : 'linha'} ${ls.map(esc).join(', ')}</span>)`).join(', ');
+  return `<div class="desvio" role="note"><b>${d.todas ? 'Os autocarros não estão a passar nesta paragem' : 'Há linhas que não estão a passar nesta paragem'}</b><p>${d.todas ? '' : `<span>${d.linhas.length > 1 ? 'linhas' : 'linha'} ${l}</span>. `}<span>Pelo GPS dos últimos dias, fazem um desvio a cerca de ${distancia(d.metros)} daqui. Confirma com a TUB.</span></p>${perto ? `<p><span>Onde ainda passam, aqui perto:</span> ${perto}</p>` : ''}</div>`;
+}
 function linhaChegada(p) {
   const falta = p.hora - agora(), previsto = relogio(p.horario);
   let tempo, nota, classe = '';
   if (p.suprimida) { tempo = 'Não passa'; nota = `estava previsto às ${previsto}`; classe = ' nao'; }
+  else if (p.desvio) { tempo = 'Desvio'; nota = 'não tem passado nesta paragem'; classe = ' nao'; }
   else if (!p.vivo) { tempo = relogio(p.hora); nota = 'só horário, ainda sem GPS' + (p.habitual ? `</small><small>${costuma(p.habitual)}` : ''); classe = ' horario'; }
   else { tempo = falta < 60 ? 'A chegar' : falta < 3600 ? `${Math.floor(falta / 60)} min` : relogio(p.hora); nota = `em tempo real, ${atrasoTexto(p.hora - p.horario)}`; }
   const carro = p.vivo && p.veiculo && carros.has(p.veiculo);
@@ -552,6 +559,7 @@ function vistaParagem() {
     <p class="ligacoes"><a href="avisos.html?paragem=${esc(encodeURIComponent(p.id))}">Avisar-me nesta paragem</a></p>`;
   if (!dados) return h + `<p class="nota">${esc(erroVista || 'A ver os próximos autocarros…')}</p>`;
   const ps = dados.passagens.filter(x => x.hora > agora() - 30), hab = dados.habitual;
+  h += notaDesvio(dados.desvio);
   if (hab) h += `<p class="estado">${hab.a_esta_hora ? 'A esta hora, os' : 'Os'} autocarros costumam passar aqui <b>${atrasoTexto(hab.atraso).replace('atrasado', 'atrasados').replace('adiantado', 'adiantados')}</b></p>`;
   h += lista(ps.length ? ps.map(linhaChegada) : [`<li class="vazio">${p.destinos.length ? 'Não há autocarros nos próximos 90 minutos.' : 'Aqui os autocarros só terminam a viagem. Ninguém entra nesta paragem.'}</li>`], 'letreiro');
   if (!dados.ao_vivo) h += '<p class="nota">Os dados ao vivo da TUB não estão disponíveis. Estas horas são só as do horário.</p>';
@@ -588,11 +596,12 @@ function vistaAutocarro() {
   if (!c.t) h += '<p class="nota">Está fora do percurso previsto, por isso mostramos só o ponto do GPS.</p>';
   if (!dados?.paragens) return h + `<p class="nota">${esc(erroVista || 'A carregar as paragens…')}</p>`;
   const ps = dados.paragens.map((p, k) => ({...p, k})).filter(p => !p.passou && (p.hora === null || p.hora > agora() - 30));
+  if (dados.evento) h += `<div class="desvio" role="note"><b>${dados.evento.tipo === 'desvio' ? 'Fora da rua prevista' : 'Parado há mais tempo do que o costume'}</b><p><span>desde as ${relogio(dados.evento.inicio)}</span>${dados.evento.repetido ? ' · <span>desvio repetido nos últimos dias</span>' : ''}</p></div>`;
   if (!dados.vivo) h += '<p class="nota">Sem previsões ao vivo: estas horas são só as do horário.</p>';
   h += '<h3>Próximas paragens</h3>' + (ps.length ? lista(ps.map(p => {
     const falta = p.hora - agora();
     const tempo = p.saltada || dados.suprimida ? 'Não passa' : p.hora === null ? relogio(p.horario) : falta < 60 ? 'A chegar' : falta < 3600 ? `${Math.floor(falta / 60)} min` : relogio(p.hora);
-    return `<li class="${p.saltada || dados.suprimida ? 'nao' : p.hora === null ? 'horario' : ''}"><a class="item" href="#paragem/${esc(encodeURIComponent(p.id))}" data-k="p-${p.k}"><span class="ponto"></span><span>${esc(paragens.get(p.id)?.nome || p.id)}${p.hora !== null && !p.saltada && !dados.suprimida ? `<small>horário ${relogio(p.horario)}, ${atrasoTexto(p.hora - p.horario)}</small>` : ''}</span><time>${tempo}</time></a></li>`;
+    return `<li class="${p.saltada || dados.suprimida ? 'nao' : p.hora === null ? 'horario' : ''}"><a class="item" href="#paragem/${esc(encodeURIComponent(p.id))}" data-k="p-${p.k}"><span class="ponto"></span><span>${esc(paragens.get(p.id)?.nome || p.id)}${p.hora !== null && !p.saltada && !dados.suprimida ? `<small>horário ${relogio(p.horario)}, ${atrasoTexto(p.hora - p.horario)}</small>` : ''}${p.desvio && !p.passou ? '<small>Desvio: não tem passado aqui</small>' : ''}</span><time>${tempo}</time></a></li>`;
   }), 'percurso') : '<p class="nota">Já passou por todas as paragens.</p>');
   if (erroVista) h += `<p class="nota">${esc(erroVista)}</p>`;
   return h;

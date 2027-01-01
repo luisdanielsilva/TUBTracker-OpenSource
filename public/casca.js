@@ -19,7 +19,7 @@
   const PT = '<svg class="bandeira" viewBox="0 0 30 20" aria-hidden="true"><path fill="#da291c" d="M0 0h30v20H0z"/><path fill="#046a38" d="M0 0h12v20H0z"/><circle cx="12" cy="10" r="4.2" fill="#ffe900"/><path fill="#fff" stroke="#da291c" stroke-width="1.2" d="M10 7.500h4v3a2 2 0 0 1-4 0z"/></svg>';
   const GB = '<svg class="bandeira" viewBox="0 0 30 20" aria-hidden="true"><path fill="#012169" d="M0 0h30v20H0z"/><path stroke="#fff" stroke-width="4" d="m0 0 30 20M30 0 0 20"/><path stroke="#c8102e" stroke-width="1.6" d="m0 0 30 20M30 0 0 20"/><path stroke="#fff" stroke-width="6.5" d="M15 0v20M0 10h30"/><path stroke="#c8102e" stroke-width="3.8" d="M15 0v20M0 10h30"/></svg>';
   const aqui = location.pathname.split('/').pop().replace('.html', '') || './';
-  const grupo = {ranking:'estatisticas', atrasos:'estatisticas', trocos:'estatisticas', rever:'estatisticas', index:'./'}[aqui] || aqui;
+  const grupo = {ranking:'estatisticas', atrasos:'estatisticas', trocos:'estatisticas', rever:'estatisticas', eventos:'estatisticas', index:'./'}[aqui] || aqui;
 
   const barra = document.createElement('div');
   barra.id = 'app-barra';

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Eventos excecionais dos autocarros de Braga</title>
+<meta name="description" content="Desvios e paragens demasiado longas dos autocarros de Braga, vistos pelo GPS. Site não oficial.">
+<meta name="robots" content="noindex">
+<script src="idioma.js"></script>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#d00a16">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="pagina">
+<script src="casca.js"></script>
+<header class="cimo">
+  <h1>Eventos excecionais</h1>
+  <p class="oficial">Site não oficial</p>
+  <nav class="paginas" aria-label="Estatísticas"><a href="estatisticas">Resumo</a><a href="ranking">Ranking</a><a href="atrasos">Atrasos</a><a href="trocos">Troços lentos</a><a href="rever">Rever um dia</a><a href="eventos.html" aria-current="page">Eventos</a></nav>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <p class="frase">Quando um autocarro sai da rua prevista, ou fica parado a meio do percurso mais tempo do que ali é costume, fica registado aqui.</p>
+  <section aria-labelledby="t-fechadas" id="fechadas" hidden>
+    <h2 id="t-fechadas">Paragens onde os autocarros não têm passado</h2>
+    <ul id="e-fechadas" class="lista"></ul>
+    <p class="nota">Pelo GPS dos últimos dias. Podem ser obras ou ruas cortadas: confirma com a TUB.</p>
+  </section>
+  <section aria-labelledby="t-eventos">
+    <h2 id="t-eventos">Um dia</h2>
+    <div class="filtros periodo"><button type="button" class="botao" id="e-antes" aria-label="Dia anterior">‹</button><b id="e-dia" aria-live="polite"></b><button type="button" class="botao" id="e-depois" aria-label="Dia seguinte">›</button></div>
+    <div class="filtros">
+      <div class="separadores" role="group" aria-label="Tipo de evento"><button type="button" class="botao" data-tipo="desvio" aria-pressed="true"><i class="bola posto"></i>Fora da rota</button><button type="button" class="botao" data-tipo="paragem" aria-pressed="true"><i class="bola paragem"></i>Parado tempo a mais</button></div>
+      <label>Linha <select id="e-linha"><option value="">Todas</option></select></label>
+      <label><input type="checkbox" id="e-habituais"> Mostrar também os desvios que se repetem</label>
+    </div>
+    <p id="e-frase" class="frase" aria-live="polite"></p>
+    <div id="mapa-sitios" class="mapa-sitios" role="region" aria-label="Mapa dos eventos"></div>
+    <ul id="e-lista" class="lista"></ul>
+    <button type="button" class="botao" id="e-mais" hidden>Ver mais</button>
+  </section>
+  <section aria-labelledby="t-como">
+    <h2 id="t-como">Como contamos</h2>
+    <p>Fora da rota: pelo menos duas leituras seguidas do GPS a mais de 50 metros da rua prevista, e uma delas a mais de 100 metros. Se outras 3 viagens da linha fizeram o mesmo nos últimos dias, o desvio conta como repetido.</p>
+    <p>Parado tempo a mais: 5 minutos ou mais no mesmo sítio, a meio do percurso, e pelo menos 2 minutos acima do costume nessa paragem. O horário da TUB não diz quanto tempo se para em cada sítio, por isso comparamos com o costume. Não contam os terminais nem quem está adiantado à espera da hora.</p>
+    <p>Há uma leitura por minuto, por isso as horas são aproximadas. O GPS não diz o motivo.</p>
+  </section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="comum.js"></script>
+<script src="mapa/local.js"></script>
+<script src="mapa-estilo.js"></script>
+<script src="sitios.js"></script>
+<script src="eventos.js"></script>
+</body>
+</html>

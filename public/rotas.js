@@ -49,7 +49,7 @@ function desenharLinha(mapaTambem) {
   $('#l-paragens').innerHTML = ps.map((p, k) => {
     const c = d.coroas[p], antes = k && d.coroas[ps[k - 1]], m = v && v[3][k];
     return (k && c !== antes ? `<li class="muda c${esc(c)}">Muda para a coroa ${esc(c)}</li>` : '') +
-      `<li class="c${esc(c)}${v && ehHoje() && m < minutoAgora() ? ' passou' : ''}"><a class="item" href="./#paragem/${esc(encodeURIComponent(p))}"><span class="ponto"></span><span><span translate="no">${k + 1}. ${esc(nomeParagem(p))}</span></span>${selo(c)}<time>${v ? hm(m) : '–'}</time></a></li>`;
+      `<li class="c${esc(c)}${v && ehHoje() && m < minutoAgora() ? ' passou' : ''}"><a class="item" href="./#paragem/${esc(encodeURIComponent(p))}"><span class="ponto"></span><span><span translate="no">${k + 1}. ${esc(nomeParagem(p))}</span>${d.desvios?.[p] ? '<small class="desviada">Desvio: não tem passado aqui</small>' : ''}</span>${selo(c)}<time>${v ? hm(m) : '–'}</time></a></li>`;
   }).join('');
   $('#l-horario').innerHTML = d.sentidos.map((x, i) => {
     const horas = new Map();

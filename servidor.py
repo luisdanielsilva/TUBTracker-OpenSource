@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from array import array
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
@@ -1167,6 +1167,13 @@ CREATE TABLE IF NOT EXISTS previstas (        -- as viagens do horário oficial 
   partida INTEGER NOT NULL, chegada INTEGER NOT NULL, n_paragens INTEGER NOT NULL, PRIMARY KEY (dia, viagem)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sem_viagem (       -- autocarros que a TUB mostra sem viagem conhecida; lat e lon multiplicadas por 100000
   veiculo TEXT NOT NULL, hora INTEGER NOT NULL, lat INTEGER NOT NULL, lon INTEGER NOT NULL, viagem TEXT NOT NULL, PRIMARY KEY (veiculo, hora)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS eventos (          -- o que saiu do normal numa viagem: 'desvio' da rua prevista ou 'paragem' longa de mais
+  id_viagem INTEGER NOT NULL REFERENCES viagens(id), tipo TEXT NOT NULL, inicio INTEGER NOT NULL, fim INTEGER NOT NULL,
+  lat INTEGER NOT NULL, lon INTEGER NOT NULL, paragem TEXT NOT NULL,           -- a paragem mais próxima no percurso
+  metros INTEGER NOT NULL,                    -- desvio: o mais longe que esteve da rua prevista; paragem: distância à paragem
+  normal INTEGER NOT NULL,                    -- paragem: s que ali é costume parar
+  repetido INTEGER NOT NULL,                  -- desvio: outras viagens da mesma linha que fizeram o mesmo nos últimos dias
+  PRIMARY KEY (id_viagem, tipo, inicio)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS viagens_linha ON viagens (linha, dia);
 CREATE INDEX IF NOT EXISTS passagens_paragem ON passagens (paragem);
 '''
@@ -1470,6 +1477,199 @@ class Registo:
             r['s_andar'] += passou
 
 
+def _ao_segmento(p, a, b):
+    ux, uy = b[0] - a[0], b[1] - a[1]
+    n = ux * ux + uy * uy
+    f = max(0, min(1, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / n)) if n else 0
+    return math.hypot(a[0] + ux * f - p[0], a[1] + uy * f - p[1])
+
+
+def _a_linha(p, pontos):
+    return min((_ao_segmento(p, a, b) for a, b in zip(pontos, pontos[1:])), default=math.inf)
+
+
+class Desvios:
+    """Paragens por onde os autocarros deixaram de passar (obras, ruas cortadas), descobertas pelo GPS das viagens acabadas.
+
+    Uma viagem passou numa paragem se teve uma leitura a menos de PERTO metros. Falhou-a se o caminho ficou sempre mais longe
+    do que isso e saiu da rua prevista. No resto dos casos não se sabe: com uma leitura por minuto, as curvas enganam.
+    """
+    PERTO, FORA, SINAL, DIAS = 60, 50, 130, 5
+
+    def __init__(self):
+        self.mapa = {}                                   # {(linha, paragem): metros a que costumam passar}; troca-se de uma vez
+        self.fechadas = frozenset()                      # paragens onde nenhuma linha está a passar
+        self._recomecar(None)
+
+    def _recomecar(self, versao):
+        self.versao, self.vistas = versao, {}
+        self.linhas, self.paragens = defaultdict(lambda: deque(maxlen=8)), defaultdict(lambda: deque(maxlen=12))
+
+    def atualizar(self, bd, h, rotas, agora):
+        if self.versao != h.versao:
+            self._recomecar(h.versao)
+        desde = agora - self.DIAS * 86400
+        self.vistas = {i: f for i, f in self.vistas.items() if f >= desde}
+        errados = []
+        for i, viagem, fim in bd.execute('SELECT id, viagem, fim FROM viagens WHERE dia >= ? AND fim BETWEEN ? AND ? ORDER BY fim',
+                                         (hoje_em(desde - 86400).isoformat(), desde, agora - 900)).fetchall():
+            if i in self.vistas:
+                continue
+            self.vistas[i] = fim
+            v = h.viagens.get(viagem)
+            if v is None:
+                continue
+            leituras = [(t, lon / 1e5 * MX, lat / 1e5 * MY, p) for t, lat, lon, p in bd.execute('SELECT hora, lat, lon, pos FROM leituras WHERE id_viagem = ? ORDER BY hora', (i,))]
+            for k, passou, m in self.ver(leituras, *rotas.rota(v.padrao), [metros(*h.paragens[p][1:]) for p in v.paragens]):
+                self.linhas[v.linha, v.paragens[k]].append((passou, m))
+                self.paragens[v.paragens[k]].append((passou, m))
+                if not passou:
+                    errados.append((INCERTA, i, k, FALHA_BOA))
+            time.sleep(.001)                             # não prende o site enquanto lê os dias anteriores
+        if errados:                                      # a hora "de passagem" numa paragem por onde não passou não conta para nada
+            with bd:
+                bd.executemany('UPDATE passagens SET falha = ? WHERE id_viagem = ? AND ordem = ? AND falha <= ?', errados)
+        self._decidir(h)
+
+    def ver(self, leituras, traco, sitios, lugares):
+        """[(ordem da paragem, passou?, metros)] do que se consegue afirmar. Os terminais ficam de fora."""
+        saida = []
+        for k in range(1, len(sitios) - 1):
+            a = next((j for j in range(len(leituras) - 1, -1, -1) if leituras[j][3] is not None and leituras[j][3] < sitios[k]), None)
+            b = None if a is None else next((j for j in range(a + 1, len(leituras)) if leituras[j][3] is not None and leituras[j][3] >= sitios[k]), None)
+            if b is None:
+                continue
+            perto = leituras[max(0, a - 1):b + 2]
+            if any(y[0] - x[0] > self.SINAL for x, y in zip(perto, perto[1:])):
+                continue
+            pontos = [x[1:3] for x in perto]
+            if min(math.dist(lugares[k], p) for p in pontos) < self.PERTO:
+                saida.append((k, True, 0))
+                continue
+            m = _a_linha(lugares[k], pontos)
+            if m > self.PERTO:
+                rua = traco.corte(leituras[a][3] - 150, leituras[b][3] + 150)
+                if any(_a_linha(x[1:3], rua) > self.FORA for x in leituras[a + 1:b]):
+                    saida.append((k, False, m))
+        return saida
+
+    def _decidir(self, h):
+        conta = lambda l: (sum(not x for x, _ in l), sum(x for x, _ in l))
+        meio = lambda l: round(sorted(m for x, m in l if not x)[sum(not x for x, _ in l) // 2])
+        mapa, fechadas = {}, set()
+        for p, l in self.paragens.items():
+            n, s = conta(l)
+            if n >= 8 and s <= 2 and not all(x for x, _ in list(l)[-2:]):
+                fechadas.add(p)
+                mapa.update({(linha, p): meio(l) for linha in h.linhas_paragem.get(p, [])})
+        for (linha, p), l in self.linhas.items():
+            n, s = conta(l)
+            if n >= 5 and s <= 1 and not l[-1][0]:
+                mapa[linha, p] = meio(l)
+            elif s > n:                                  # as outras linhas desviam, mas esta continua a passar
+                if mapa.pop((linha, p), None) is not None:
+                    fechadas.discard(p)
+        novos = set(mapa) - set(self.mapa)
+        if novos:
+            registar('desvios:', ', '.join(f'{h.linhas[l][0]} na paragem {p}' for l, p in sorted(novos)))
+        self.mapa, self.fechadas = mapa, frozenset(fechadas)
+
+    def na_paragem(self, h, p):
+        """O que dizer na página da paragem, com as paragens vizinhas onde essas linhas ainda passam."""
+        mapa = self.mapa
+        linhas = [l for l in h.linhas_paragem.get(p, []) if (l, p) in mapa]
+        if not linhas:
+            return None
+        aqui, perto = metros(*h.paragens[p][1:]), {}
+        for l in linhas:
+            for v in principais(h.por_linha[l]).values():
+                if p in v.paragens:
+                    k = v.paragens.index(p)
+                    for q in v.paragens[max(0, k - 3):k + 4]:
+                        if (l, q) not in mapa and any(x for x, _ in list(self.linhas.get((l, q), ()))):
+                            perto.setdefault(q, []).append(h.linhas[l][0])
+        perto = sorted((round(math.dist(aqui, metros(*h.paragens[q][1:]))), q, ls) for q, ls in perto.items())
+        return {'linhas': [h.linhas[l][0] for l in linhas], 'todas': p in self.fechadas, 'metros': max(mapa[l, p] for l in linhas),
+                'perto': [[q, d, ls] for d, q, ls in perto if d <= 700][:3]}
+
+
+class Eventos:
+    """O que sai do normal em cada viagem: andar fora da rua prevista, ou ficar parado a meio mais tempo do que ali é costume.
+
+    O horário da TUB não diz quanto tempo se para em cada sítio. Por isso compara-se com o costume, e não conta
+    quem só espera pela hora de seguir.
+    """
+    LONGE, PARADO, FOLGA, JUNTOS, HABITUAL, DIAS = 100, 300, 120, 250, 3, 5
+
+    def __init__(self):
+        self.vistas, self.desvios, self.agora = {}, {}, {}        # id -> fim já visto; id -> [(linha, x, y, fim)]; viagem -> evento a decorrer
+
+    def atualizar(self, bd, h, rotas, agora):
+        desde, novos, vivos = agora - self.DIAS * 86400, {}, {}
+        self.vistas = {i: f for i, f in self.vistas.items() if f >= desde}
+        self.desvios = {i: l for i, l in self.desvios.items() if i in self.vistas}
+        for i, viagem, dia, fim in bd.execute('SELECT id, viagem, dia, fim FROM viagens WHERE dia >= ? AND fim >= ? ORDER BY fim', (hoje_em(desde - 86400).isoformat(), desde)).fetchall():
+            v = h.viagens.get(viagem)
+            if v is None or self.vistas.get(i) == fim:
+                continue
+            leituras = [(t, lon / 1e5 * MX, lat / 1e5 * MY, p) for t, lat, lon, p in bd.execute('SELECT hora, lat, lon, pos FROM leituras WHERE id_viagem = ? ORDER BY hora', (i,))]
+            novos[i], self.vistas[i] = (v, self.ver(leituras, *rotas.rota(v.padrao), [previsto(v, dia, k) for k in range(len(v.paragens))])), fim
+            self.desvios[i] = [(v.linha, e['x'], e['y'], e['fim']) for e in novos[i][1] if e['tipo'] == 'desvio']
+            time.sleep(.001)
+        costume, linhas = {}, []
+        for i, (v, eventos) in novos.items():
+            for e in eventos:
+                p, normal, repetido = v.paragens[e['ordem']], 0, 0
+                if e['tipo'] == 'desvio':
+                    repetido = sum(j != i and any(l == v.linha and math.hypot(x - e['x'], y - e['y']) < self.JUNTOS for l, x, y, _ in d) for j, d in self.desvios.items())
+                elif e['metros'] <= 60:
+                    if p not in costume:
+                        s = sorted(x for x, in bd.execute('SELECT s_parado FROM passagens WHERE paragem = ? ORDER BY id_viagem DESC LIMIT 300', (p,)))
+                        costume[p] = s[int(len(s) * .9)] if len(s) >= 10 else 0
+                    normal = costume[p]
+                    if e['fim'] - e['inicio'] < normal + self.FOLGA:
+                        continue
+                linhas.append((i, e['tipo'], e['inicio'], e['fim'], round(e['y'] / MY * 1e5), round(e['x'] / MX * 1e5), p, round(e['metros']), normal, repetido))
+                if e['aberto'] and agora - e['fim'] < 300:
+                    vivos[v.id] = {'tipo': e['tipo'], 'inicio': e['inicio'], 'repetido': repetido >= self.HABITUAL}
+        with bd:
+            bd.executemany('DELETE FROM eventos WHERE id_viagem = ?', [(i,) for i in novos])      # a viagem ainda pode estar a meio: refaz-se
+            bd.executemany('INSERT OR REPLACE INTO eventos VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', linhas)
+        antigos = {k: e for k, e in self.agora.items() if k not in {v.id for v, _ in novos.values()} and agora - e['visto'] < 300}
+        self.agora = {**antigos, **{k: {**e, 'visto': agora} for k, e in vivos.items()}}
+
+    def ver(self, leituras, traco, sitios, horas):
+        """Os eventos de uma viagem, a partir de [(hora, x, y, metros no percurso ou None)]."""
+        saida, n, j = [], len(leituras), 0
+        ao_pe = lambda pos: min(range(len(sitios)), key=lambda k: abs(sitios[k] - pos))
+        while j < n:                                     # fora da rua prevista, entre duas leituras nela (ou até deixar de ser visto)
+            if leituras[j][3] is not None:
+                j += 1
+                continue
+            k = j
+            while k < n and leituras[k][3] is None:
+                k += 1
+            if j and k - j >= (2 if k < n else 3) and leituras[j - 1][3] < sitios[-1] - 300:
+                longe, pior = max((traco.mais_perto(x[1], x[2])[0], x) for x in leituras[j:k])
+                if longe > self.LONGE:
+                    saida.append({'tipo': 'desvio', 'inicio': leituras[j][0], 'fim': leituras[k - 1][0], 'x': pior[1], 'y': pior[2], 'metros': longe,
+                                  'ordem': ao_pe(leituras[j - 1][3]), 'aberto': k == n})
+            j = k
+        j = 0
+        while j < n:                                     # parado a meio do percurso; nos terminais é normal esperar
+            k = j
+            while k + 1 < n and math.dist(leituras[k + 1][1:3], leituras[j][1:3]) < 30 and leituras[k + 1][0] - leituras[k][0] <= 180:
+                k += 1
+            (inicio, x, y, pos), fim = leituras[j], leituras[k][0]
+            if fim - inicio >= self.PARADO and pos is not None and sitios[0] + 150 < pos < sitios[-1] - 200:
+                ordem = ao_pe(pos)
+                metros_ = abs(sitios[ordem] - pos)
+                if not (metros_ <= 60 and fim < horas[ordem] + 60):        # adiantado, à espera da hora
+                    saida.append({'tipo': 'paragem', 'inicio': inicio, 'fim': fim, 'x': x, 'y': y, 'metros': metros_, 'ordem': ordem, 'aberto': k == n - 1})
+            j = k + 1
+        return saida
+
+
 def previsto(v, dia, k):
     """A hora do horário oficial (Unix) na paragem k."""
     return inicio_dia(dt.date.fromisoformat(dia)) + (v.cheg[k] if k else v.part[0])
@@ -1743,6 +1943,15 @@ class Atrasos:
             JOIN (SELECT dia, min(inicio) AS desde FROM viagens WHERE dia BETWEEN :a AND :b GROUP BY dia) d ON d.dia = q.dia
             LEFT JOIN (SELECT DISTINCT dia, viagem FROM viagens WHERE dia BETWEEN :a AND :b) v ON v.dia = q.dia AND v.viagem = q.viagem
             WHERE q.dia BETWEEN :a AND :b AND q.partida BETWEEN d.desde AND :agora GROUP BY 1, 2, 3''', {'a': inicio, 'b': fim, 'agora': agora - 900})}
+
+    def eventos(self, dia, agora):
+        """Os eventos excecionais de um dia, do mais recente para o mais antigo."""
+        def fazer(bd):
+            bd.row_factory = sqlite3.Row
+            return [{**dict(x), 'lat': x['lat'] / 1e5, 'lon': x['lon'] / 1e5, 'habitual': x['repetido'] >= Eventos.HABITUAL} for x in bd.execute('''
+                SELECT e.tipo, e.inicio, e.fim, e.lat, e.lon, e.paragem, e.metros, e.normal, e.repetido, v.linha, v.veiculo, v.destino, v.viagem
+                FROM eventos e JOIN viagens v ON v.id = e.id_viagem WHERE v.dia = ? ORDER BY e.inicio DESC''', (dia,))]
+        return self._ler(('eventos', dia), 60, fazer) or []
 
     def qualidade(self, dia, agora):
         """Até que ponto os dados de um dia são de fiar, por linha: viagens previstas, vistas, completas e parte das horas que são exatas."""
@@ -2257,6 +2466,7 @@ class App:
         self.trinco, self.guardado = threading.Lock(), {}
         self.atrasos = Atrasos(os.path.join(self.dados, 'registo.db'))
         self.mapa = MapaFundo(os.path.join(self.dados, 'mapa.mbtiles'), obter)
+        self.desvios, self.eventos = Desvios(), Eventos()
         self.avisos, self.mensagens = Avisos(self.dados, SITE), Mensagens(self.dados)
 
     # --- horário e percursos, em segundo plano
@@ -2320,7 +2530,7 @@ class App:
 
     def contar(self):
         """Segue os autocarros o dia todo. Aproveita os pedidos do site e só faz os seus quando falta mais de um minuto. Para quando não há viagens."""
-        registo, vista, resumido = None, 0, -math.inf
+        registo, vista, resumido, desviado, visto = None, 0, -math.inf, -math.inf, -math.inf
         while True:
             espera = 5
             try:
@@ -2339,6 +2549,12 @@ class App:
                 if h and time.monotonic() - resumido > 1800:
                     registo.resumir(time.time())
                     resumido = time.monotonic()
+                if h and time.monotonic() - desviado > 600:
+                    self.desvios.atualizar(registo.bd, h, rotas, time.time())
+                    desviado = time.monotonic()
+                if h and time.monotonic() - visto > 120:
+                    self.eventos.atualizar(registo.bd, h, rotas, time.time())
+                    visto = time.monotonic()
             except Exception:
                 registar('registo:', traceback.format_exc())
                 espera = 60
@@ -2357,7 +2573,7 @@ class App:
         self.vivo.atualizar()
         agora = time.time()
         previsoes = self.vivo.previsoes_validas(agora)
-        return self.avisos.vigiar(h, ativos, lambda p: passagens(h, p, previsoes, int(agora)), agora, minuto)
+        return self.avisos.vigiar(h, ativos, lambda p: [x for x in passagens(h, p, previsoes, int(agora)) if (x['linha'], p) not in self.desvios.mapa], agora, minuto)
 
     def vigiar(self):
         while True:
@@ -2379,6 +2595,11 @@ class App:
             return self.mensagens.receber(q, quem)
         if caminho == 'avisos/gravar':
             return self.avisos.gravar(q, self._tudo()[0])
+        if caminho == 'avisos/mostrado':                 # o telemóvel diz se conseguiu mostrar o aviso
+            self.avisos.endereco(q.get('endereco'))
+            registar('avisos: telemóvel', 'mostrou' if not q.get('erro') else 'falhou ' + repr(str(q['erro'])[:200]),
+                     repr({k: str(q.get(k))[:20] for k in ('autorizacao', 'visiveis', 'aberta')}))
+            return {'ok': True}
         if caminho in ('avisos/apagar', 'avisos/pendentes', 'avisos/experimentar'):
             return getattr(self.avisos, caminho[7:])(self.avisos.endereco(q.get('endereco')))
         return None
@@ -2404,7 +2625,8 @@ class App:
         sentidos.sort(key=lambda s: -len(s['viagens']))
         usadas = {p for s in sentidos for x in s['padroes'] for p in x}
         return {'linha': [i, *h.linhas[i]], 'dia': dia.isoformat(), 'hoje': hoje.isoformat(), 'tipo': tipo_dia(dia), 'valido_ate': h.valido_ate and h.valido_ate.isoformat(),
-                'coroas': {p: h.coroas.get(p, '') for p in usadas}, 'precos': h.precos, 'sentidos': sentidos}
+                'coroas': {p: h.coroas.get(p, '') for p in usadas}, 'precos': h.precos, 'sentidos': sentidos,
+                'desvios': {p: m for (l, p), m in self.desvios.mapa.items() if l == i}}
 
     def api_hoje(self):
         """Por linha: coroas, quantas viagens tem hoje e quais as que estão na estrada a esta hora, pelo horário."""
@@ -2471,10 +2693,11 @@ class App:
         carros = {x['viagem']: x['id'] for x in self._veiculos(agora)[2]}
         lista, habitual = passagens(h, i, previsoes, int(agora), carros), self.atrasos.habitual(i, agora)
         for x in lista:
+            x['desvio'] = (x['linha'], i) in self.desvios.mapa
             if not x['vivo'] and not x['suprimida']:
                 x['habitual'] = habitual(h.linhas[x['linha']][0], x['horario'])
         return {'agora': int(agora), 'ao_vivo': agora - self.vivo.hora_previsoes < VALIDADE_PREVISOES,
-                'passagens': lista, 'habitual': habitual(None, agora)}
+                'passagens': lista, 'habitual': habitual(None, agora), 'desvio': self.desvios.na_paragem(h, i)}
 
     def api_atrasos(self, i, q):
         a, dia, linha, paragem = self.atrasos, q.get('dia', ''), q.get('linha') or None, q.get('paragem') or None
@@ -2488,6 +2711,10 @@ class App:
             return {'agora': int(time.time()), 'dias': a.dias() or []}
         if i == 'dia' and dia:
             return a.dia(dia)
+        if i == 'eventos' and dia:
+            h, agora = self._tudo()[0], time.time()
+            fechadas = [{'paragem': p, **self.desvios.na_paragem(h, p)} for p in sorted({p for _, p in self.desvios.mapa}) if p in h.paragens]
+            return {'agora': int(agora), 'dia': dia, 'desvios': fechadas, 'eventos': a.eventos(dia, agora)}
         if i == 'viagens' and dia and (linha or q.get('veiculo')):
             return a.viagens(dia, *(('linha', linha) if linha else ('veiculo', q['veiculo'])))
         if i == 'perfil' and linha and q.get('tipo', '') in ('', *a.TIPOS) and q.get('base', 'distancia') in ('distancia', 'horario', 'calmas'):
@@ -2528,9 +2755,10 @@ class App:
         r = prever(v, p, agora) if p else None
         base = r.base if r else inicio_dia(dia_da_viagem(v, None, agora))
         return {'linha': v.linha, 'destino': v.destino, 'vivo': bool(r and r.viva and not r.suprimida), 'suprimida': bool(r and r.suprimida),
+                'evento': self.eventos.agora.get(i),
                 'agora': int(agora), 'tracado': _tracado(rotas, v),
                 'paragens': [{'id': s, 'horario': base + (v.cheg[k] if k else v.part[k]), 'hora': r.horas[k] if r else None,
-                              'passou': bool(r and k < r.proxima), 'saltada': bool(r and k in r.saltadas)} for k, s in enumerate(v.paragens)]}
+                              'passou': bool(r and k < r.proxima), 'saltada': bool(r and k in r.saltadas), 'desvio': (v.linha, s) in self.desvios.mapa} for k, s in enumerate(v.paragens)]}
 
     def api_linha(self, i):
         h, rotas, _ = self._tudo()

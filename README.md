@@ -30,6 +30,8 @@ The app shell (`public/casca.js`) puts the bar, the menu, the position and the n
 
 - **Languages:** the pages are written in Portuguese. `public/idioma.js` swaps the texts for the English ones in `public/en.js`. New text needs an entry there.
 - **Notifications:** `comunicar.py` uses Web Push without a payload; the phone fetches the text. It needs the `openssl` command. The signing key is created in `dados/vapid.pem`: losing it means everyone has to turn notifications on again. The server never receives a position, only the nearest stop's number.
+- **Detours:** `Desvios` in `servidor.py` compares the last 5 days of GPS with the planned streets. Stops that buses stopped serving are marked on the pages, send no notifications, and their false passing times stay out of the averages. A stop clears itself once buses are seen there again.
+- **Events** (`/eventos`): `Eventos` records, for each trip, every time a bus leaves its planned street or stands still mid-route for longer than usual (table `eventos` in `registo.db`).
 - **Messages:** `python3 servidor.py --mensagens` lists what people sent through the form. They hold personal data and stay in `dados/mensagens.db`.
 - `public/locais.json`: TUB's ticket offices and agents, copied from tub.pt on 1 January 2027.
 

@@ -3,9 +3,9 @@
 addEventListener('install', () => skipWaiting());
 addEventListener('activate', e => e.waitUntil(clients.claim()));
 addEventListener('push', e => e.waitUntil((async () => {
-  let avisos = [];
+  let avisos = [], s = null;
   try {
-    const s = await registration.pushManager.getSubscription();
+    s = await registration.pushManager.getSubscription();
     const r = await fetch('api/avisos/pendentes', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({endereco:s.endpoint})});
     avisos = (await r.json()).avisos || [];
   } catch { /* sem rede: mostra-se o aviso simples */ }
@@ -13,11 +13,16 @@ addEventListener('push', e => e.waitUntil((async () => {
   if (!avisos.length) avisos = [{titulo:'Autocarro a chegar · Bus arriving', texto:'Abre a app para ver · Open the app for details', etiqueta:'geral', url:'./'}];
   let erro = '';
   for (const a of avisos) {
-    try { await registration.showNotification(a.titulo, {body:a.texto, tag:a.etiqueta, renotify:true, icon:'icone-192.png', badge:'icone-aviso-96.png', data:{url:a.url}}); }
+    try { await registration.showNotification(a.titulo, {body:a.texto, icon:'icone-192.png', badge:'icone-aviso-96.png', data:{url:a.url}}); }
     catch (e) { erro = String(e); await registration.showNotification(a.titulo, {body:a.texto, data:{url:a.url}}).then(() => { erro = ''; }, () => {}); }
   }
+  // Sem etiqueta de propósito: no iPhone, um aviso com a mesma etiqueta troca o anterior em silêncio.
   // Fica escrito neste telemóvel, para a página Avisos poder dizer o que aconteceu ao último.
   try { await (await caches.open('avisos')).put('ultimo-aviso', new Response(JSON.stringify({hora:Date.now(), titulo:avisos[0].titulo, erro}))); } catch { /* só serve para diagnóstico */ }
+  try {
+    const visiveis = (await registration.getNotifications()).length, aberta = (await clients.matchAll({type:'window'})).some(c => c.visibilityState === 'visible');
+    await fetch('api/avisos/mostrado', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({endereco:s.endpoint, erro, visiveis, aberta, autorizacao:Notification.permission})});
+  } catch { /* idem */ }
 })()));
 addEventListener('notificationclick', e => {
   e.notification.close();
