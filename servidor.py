@@ -29,6 +29,7 @@ import traceback
 import urllib.error
 import urllib.request
 import zipfile
+from array import array
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, unquote, urlsplit
@@ -248,6 +249,30 @@ def feriado(d):
     return (d.day, d.month) in FERIADOS or (d - pascoa(d.year)).days in (-2, 0, 60)
 
 
+TIPOS_DIA = {}                                           # {dia: tipo} dos dias em que a TUB usou outro horário sem o dizer no ficheiro dela
+
+
+def ler_tipos_dia(pasta):
+    """dados/dias.json só tem as exceções, descobertas pelas viagens vistas (Registo._conferir_dias)."""
+    TIPOS_DIA.clear()
+    try:
+        with open(os.path.join(pasta, 'dias.json'), encoding='utf-8') as f:
+            TIPOS_DIA.update(json.load(f))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as e:
+        registar('dias.json ilegível:', repr(e))
+
+
+def tipo_calendario(d):
+    return 'domingo/feriado' if d.weekday() == 6 or feriado(d) else 'sábado' if d.weekday() == 5 else 'dia útil'
+
+
+def tipo_dia(d):
+    """O tipo de dia pelo horário que circulou mesmo: uma véspera de Ano Novo pode ser um sábado."""
+    return TIPOS_DIA.get(d.isoformat()) or tipo_calendario(d)
+
+
 def inicio_dia(d):
     """Meio-dia menos 12 horas: a origem dos horários, certa também nos dias de mudança da hora."""
     return int(dt.datetime(d.year, d.month, d.day, 12, tzinfo=LISBOA).timestamp()) - 43200
@@ -371,6 +396,8 @@ class Horario:
 
     def ativos(self, dia):
         """Os serviços que circulam num dia."""
+        if dia.isoformat() in TIPOS_DIA:
+            dia = self.dia_modelo(dia, TIPOS_DIA[dia.isoformat()]) or dia
         x = self._ativos.get(dia)
         if x is None:
             exc = self.excecoes.get(dia, {})
@@ -381,6 +408,14 @@ class Horario:
                 self._ativos = {}
             self._ativos[dia] = x
         return x
+
+    def dia_modelo(self, dia, tipo):
+        """O dia normal mais próximo de um certo tipo, com serviços neste horário."""
+        for k in range(1, 22):
+            for d in (dia + dt.timedelta(k), dia - dt.timedelta(k)):
+                if d.isoformat() not in TIPOS_DIA and not self.excecoes.get(d) and tipo_calendario(d) == tipo and self.ativos(d):
+                    return d
+        return None
 
 
 def _completar(lista):
@@ -1148,9 +1183,11 @@ class Registo:
     ou quando o sinal falha mais de 3 minutos. Fica tudo em dados/registo.db, que nunca é servido pelo site.
     """
     FALHA, PARADO, MAXIMO, PERTO = 180, 15, 30, 100      # s sem sinal; m que não contam como andar; m/s impossíveis; m até à paragem onde se diz parado
-    planeado = None
+    planeado, conferido = None, -math.inf
 
     def __init__(self, caminho):
+        self.pasta = os.path.dirname(caminho)
+        ler_tipos_dia(self.pasta)
         self.bd = sqlite3.connect(caminho, timeout=30, check_same_thread=False)
         self.bd.row_factory = sqlite3.Row
         self.bd.execute('PRAGMA journal_mode=WAL')
@@ -1191,6 +1228,9 @@ class Registo:
                     self._planear(h, hora_feed)
                 for x in veiculos:
                     self._veiculo(h, rotas, x, hora_feed)
+                if self.nomes != h.versao or hora_feed - self.conferido >= 1800:
+                    self._conferir_dias(h, hora_feed, 30 if self.nomes != h.versao else 1)
+                    self.conferido = hora_feed
             self.nomes = h.versao
         except BaseException:                            # o que está em memória tem de ser sempre igual ao que ficou no disco
             self.dias, self.ultima = {}, {}
@@ -1245,10 +1285,39 @@ class Registo:
             if self.bd.execute('SELECT 1 FROM previstas WHERE dia = ? LIMIT 1', (dia,)).fetchone() or (
                     d != hoje and not self.bd.execute('SELECT 1 FROM viagens WHERE dia = ? LIMIT 1', (dia,)).fetchone()):
                 continue
-            ativos, zero = h.ativos(d), inicio_dia(d)
-            self.bd.executemany('INSERT INTO previstas VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
-                (dia, v.id, h.linhas[v.linha][0], v.direcao, v.destino, zero + v.part[0], zero + v.cheg[-1], len(v.paragens)) for v in h.viagens.values() if v.servico in ativos])
+            self._previstas(h, d)
         self.planeado = (h.versao, hoje)
+
+    def _previstas(self, h, d):
+        ativos, zero = h.ativos(d), inicio_dia(d)
+        self.bd.executemany('INSERT INTO previstas VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+            (d.isoformat(), v.id, h.linhas[v.linha][0], v.direcao, v.destino, zero + v.part[0], zero + v.cheg[-1], len(v.paragens)) for v in h.viagens.values() if v.servico in ativos])
+
+    def _conferir_dias(self, h, agora, quantos):
+        """Às vezes a TUB circula com o horário de outro tipo de dia (31 de dezembro com o de sábado) e o ficheiro dela não o diz.
+        Descobre-se pelas viagens vistas: se quase nenhuma é do horário do dia e quase todas são do de outro tipo, foi esse."""
+        hoje = hoje_em(agora)
+        for (dia,) in self.bd.execute('SELECT DISTINCT dia FROM viagens WHERE dia BETWEEN ? AND ?', ((hoje - dt.timedelta(quantos)).isoformat(), hoje.isoformat())).fetchall():
+            d, vistas = dt.date.fromisoformat(dia), [x[0] for x in self.bd.execute('SELECT DISTINCT viagem FROM viagens WHERE dia = ?', (dia,))]
+            servicos = Counter(h.viagens[v].servico for v in vistas if v in h.viagens)
+            n = sum(servicos.values())
+            if n < 20:
+                continue
+
+            def parte(modelo):
+                return sum(servicos[s] for s in h.ativos(modelo)) / n if modelo else 0
+            if parte(d) < .5:
+                certo, tipo = max((parte(h.dia_modelo(d, t)), t) for t in Atrasos.TIPOS.values())
+                if certo < .8:
+                    continue
+                TIPOS_DIA[dia] = tipo
+                gravar(os.path.join(self.pasta, 'dias.json'), json.dumps(dict(sorted(TIPOS_DIA.items())), ensure_ascii=False, indent=1).encode())
+                registar(f'registo: {dia} circulou com o horário de {tipo}')
+            if dia in TIPOS_DIA:                         # a lista guardada de manhã era a do outro horário
+                planeadas = {x[0] for x in self.bd.execute('SELECT viagem FROM previstas WHERE dia = ?', (dia,))}
+                if sum(v in planeadas for v in vistas) < .5 * len(vistas) and parte(d) >= .8:
+                    self.bd.execute('DELETE FROM previstas WHERE dia = ?', (dia,))
+                    self._previstas(h, d)
 
     def _solto(self, x, quem, hora):
         """Um autocarro sem viagem conhecida: guarda onde anda, sem repetir quando está parado."""
@@ -1379,10 +1448,6 @@ def previsto(v, dia, k):
     return inicio_dia(dt.date.fromisoformat(dia)) + (v.cheg[k] if k else v.part[0])
 
 
-def tipo_dia(d):
-    return 'domingo/feriado' if d.weekday() == 6 or feriado(d) else 'sábado' if d.weekday() == 5 else 'dia útil'
-
-
 # ------------------------------------------------------------ atrasos (só leitura)
 
 PONTUAL = 120                                            # s: até 2 minutos para qualquer lado conta como "à hora"
@@ -1458,6 +1523,7 @@ class Atrasos:
 
     def __init__(self, caminho):
         self.caminho, self.guardado, self.pares = caminho, {}, (None, {})
+        ler_tipos_dia(os.path.dirname(caminho))
         self.trincos = {'pagina': threading.Lock(), 'mapa': threading.Lock()}        # uma conta pesada nunca faz esperar o mapa
 
     def _ler(self, chave, validade, fazer, trinco='pagina'):
@@ -1501,7 +1567,8 @@ class Atrasos:
                     vs[k].add(i)
             horas, *resto = [[{'id': k, 'viagens': len(vs[k]), **c.ver()} for k, c in g.items()] for g, vs in zip(grupos, viagens)]
             horas.sort(key=lambda x: (x['id'] - 4) % 24)
-            return {'dia': dia, 'tipo': tipo_dia(dt.date.fromisoformat(dia)), 'geral': {**geral.ver(), 'viagens': len(set().union(*viagens[1].values()))},
+            d = dt.date.fromisoformat(dia)
+            return {'dia': dia, 'tipo': tipo_dia(d), 'trocado': tipo_dia(d) != tipo_calendario(d), 'geral': {**geral.ver(), 'viagens': len(set().union(*viagens[1].values()))},
                     'horas': horas, **dict(zip(('linhas', 'paragens', 'veiculos'), resto))}
         return self._ler(('dia', dia), 60, fazer)
 
@@ -1676,13 +1743,40 @@ class Atrasos:
 
     MUITO = 300                                          # acima de 5 minutos, uma viagem conta como atrasada no ranking
     MINIMO = {'dia': 3, 'semana': 10, 'mes': 20}         # com menos viagens não entra no ranking
+    MINIMO_PASSAGENS = {'dia': 10, 'semana': 30, 'mes': 100}             # o mesmo, para paragens e troços
 
-    def ranking(self, h, periodo, dia, grupo, agora):
-        """Linhas (por sentido) ou autocarros, do mais ao menos atrasado. Cada viagem vale o mesmo: conta o seu atraso médio.
-        A ordem é a da mediana das viagens, para que uma só viagem desastrosa não leve ninguém ao topo."""
+    @staticmethod
+    def criterio(r):
+        """Quem fica à frente no ranking dos atrasos. Está só aqui, para ser fácil de trocar (OPL, ponto 1)."""
+        return -r['tipico'], -r['tarde'], r['id']
+
+    def ranking(self, h, periodo, dia, grupo, agora, rotas=None):
+        """Linhas (por sentido), autocarros, paragens ou troços, do mais ao menos atrasado. Nas linhas e nos autocarros cada viagem vale o mesmo:
+        conta o seu atraso médio. A ordem é a da mediana, para que uma só viagem desastrosa não leve ninguém ao topo.
+        Os troços ordenam-se pelo tempo perdido por dia, como em /trocos."""
         d = dt.date.fromisoformat(dia)
         inicio = {'dia': d, 'semana': d - dt.timedelta(d.weekday()), 'mes': d.replace(day=1)}[periodo]
         fim = {'dia': d, 'semana': inicio + dt.timedelta(6), 'mes': (inicio + dt.timedelta(32)).replace(day=1) - dt.timedelta(1)}[periodo]
+        cabeca = {'periodo': periodo, 'inicio': inicio.isoformat(), 'fim': fim.isoformat()}
+        if grupo == 'trocos':
+            r, minimo = self.trocos(h, rotas, None, None, None, agora, (inicio, fim)), self.MINIMO_PASSAGENS[periodo]
+            maus = r and [x for x in r['trocos'] if x['perda'] >= 15 and x['total'] > 0]
+            return r and {**cabeca, 'dias': r['dias'], 'viagens': sum(x['n'] for x in r['trocos']), 'minimo': minimo, 'fora': sum(x['n'] < minimo for x in maus),
+                          'lista': [{k: x[k] for k in ('de', 'para', 'metros', 'n', 'tempo', 'perda', 'total')} for x in maus if x['n'] >= minimo][:50]}
+
+        def das_paragens(bd):
+            grupos, dias_ = defaultdict(lambda: defaultdict(lambda: array('i'))), set()
+            for dia_, p, atraso in bd.execute(f'SELECT v.dia, p.paragem, p.hora - p.previsto {_ATRASOS} AND v.dia BETWEEN ? AND ?', (inicio.isoformat(), fim.isoformat())):
+                grupos[p][dia_].append(atraso)
+                dias_.add(dia_)
+            lista, minimo = [], self.MINIMO_PASSAGENS[periodo]
+            for p, por_dia in grupos.items():
+                x = [a for y in por_dia.values() for a in y]
+                if len(x) >= minimo:
+                    lista.append({'id': p, 'viagens': len(x), 'tipico': round(_mediana(x)), 'media': round(sum(x) / len(x)), 'tarde': round(sum(a > self.MUITO for a in x) / len(x), 3),
+                                  'pontuais': round(sum(abs(a) <= PONTUAL for a in x) / len(x), 3), 'dias': len(por_dia), 'dias_tarde': sum(_mediana(y) > self.MUITO for y in por_dia.values())})
+            lista.sort(key=self.criterio)
+            return {**cabeca, 'dias': len(dias_), 'viagens': sum(len(y) for g in grupos.values() for y in g.values()), 'minimo': minimo, 'fora': len(grupos) - len(lista), 'lista': lista}
 
         def fazer(bd):
             por_num, sentidos = defaultdict(list), {}
@@ -1694,14 +1788,14 @@ class Atrasos:
                     sentidos.setdefault((num, v.destino), Counter())[v.direcao] += 1
             sentidos = {k: c.most_common(1)[0][0] for k, c in sentidos.items()}
             viagens = []
-            for dia_, linha, destino, vg, veiculo, np, n, soma in bd.execute(
-                    f'SELECT v.dia, v.linha, v.destino, v.viagem, v.veiculo, v.n_paragens, count(*), sum(p.hora - p.previsto) {_ATRASOS} AND v.dia BETWEEN ? AND ? GROUP BY v.id',
+            for dia_, linha, destino, vg, veiculo, np, n, soma, pontuais in bd.execute(
+                    f'SELECT v.dia, v.linha, v.destino, v.viagem, v.veiculo, v.n_paragens, count(*), sum(p.hora - p.previsto), sum(abs(p.hora - p.previsto) <= {PONTUAL}) {_ATRASOS} AND v.dia BETWEEN ? AND ? GROUP BY v.id',
                     (inicio.isoformat(), fim.isoformat())):
                 if n < .5 * (np - 1):                    # vista em menos de metade do percurso
                     continue
                 v = h.viagens.get(vg)
                 certa = v and v.destino == destino and h.linhas[v.linha][0] == linha
-                viagens.append((dia_, (linha, v.direcao if certa else sentidos.get((linha, destino), destino)), veiculo, soma / n))
+                viagens.append((dia_, (linha, v.direcao if certa else sentidos.get((linha, destino), destino)), veiculo, soma / n, n, pontuais))
             das_linhas, grupos = defaultdict(list), defaultdict(list)
             for x in viagens:
                 das_linhas[x[1]].append(x[3])
@@ -1718,16 +1812,16 @@ class Atrasos:
                 for x in xs:
                     por_dia[x[0]].append(x[3])
                 r = {'id': k, 'viagens': len(xs), 'tipico': round(_mediana([x[3] for x in xs])), 'media': round(sum(x[3] for x in xs) / len(xs)),
-                     'tarde': round(sum(x[3] > self.MUITO for x in xs) / len(xs), 3), 'dias': len(por_dia), 'dias_tarde': sum(_mediana(x) > self.MUITO for x in por_dia.values())}
+                     'tarde': round(sum(x[3] > self.MUITO for x in xs) / len(xs), 3), 'pontuais': round(sum(x[5] for x in xs) / sum(x[4] for x in xs), 3), 'dias': len(por_dia), 'dias_tarde': sum(_mediana(x) > self.MUITO for x in por_dia.values())}
                 if grupo == 'linhas':
                     r.update(id=k[0], sentido=k[1], destino=nomes.get(k, k[1]), previstas=cobertas[k][0], vistas=cobertas[k][1])
                 else:                                    # quem só faz linhas difíceis parece pior do que é
                     r.update(linhas=[n for n, _ in Counter(x[1][0] for x in xs).most_common()], face=round(_mediana([x[3] - das_linhas[x[1]] for x in xs])))
                 lista.append(r)
-            lista.sort(key=lambda r: (-r['tipico'], -r['tarde'], r['id']))
-            return {'periodo': periodo, 'inicio': inicio.isoformat(), 'fim': fim.isoformat(), 'dias': len({x[0] for x in viagens}), 'viagens': len(viagens),
+            lista.sort(key=self.criterio)
+            return {**cabeca, 'dias': len({x[0] for x in viagens}), 'viagens': len(viagens),
                     'minimo': self.MINIMO[periodo], 'fora': len(grupos) - len(lista), 'lista': lista}
-        return self._ler(('ranking', h.versao, periodo, inicio, grupo), 600, fazer)
+        return self._ler(('ranking', h.versao, periodo, inicio, grupo), 600, das_paragens if grupo == 'paragens' else fazer)
 
     def _pares(self, h, rotas):
         """{(paragem, paragem seguinte): (metros, desenho, linhas)} de todo o horário."""
@@ -1746,17 +1840,19 @@ class Atrasos:
 
     MEDICOES = 5                                         # com menos, um troço não se mostra
 
-    def trocos(self, h, rotas, horas, tipo, dias, agora):
+    def trocos(self, h, rotas, horas, tipo, dias, agora, entre=None):
         """Quanto tempo se perde entre cada par de paragens seguidas, juntando todas as linhas que lá passam.
-        Perder é demorar mais do que à noite (21h às 7h) no mesmo troço; sem noites que cheguem, do que à velocidade média da rede."""
-        desde = (hoje_em(agora) - dt.timedelta(dias)).isoformat()
+        Perder é demorar mais do que à noite (21h às 7h) no mesmo troço; sem noites que cheguem, do que à velocidade média da rede.
+        Com entre=(primeiro dia, último dia) conta só esses; as noites vêm também do mês anterior."""
+        desde = (hoje_em(agora) - dt.timedelta(dias) if entre is None else min(entre[0], entre[1] - dt.timedelta(30))).isoformat()
+        a_contar = ('', '9') if entre is None else tuple(x.isoformat() for x in entre)
         horas = frozenset(horas or range(24))
 
         def fazer(bd):
             pares = self._pares(h, rotas)
             escolha, noite, usados = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0]), 0
-            for (dia,) in bd.execute('SELECT DISTINCT dia FROM viagens WHERE dia >= ? ORDER BY dia', (desde,)).fetchall():
-                conta = not tipo or tipo_dia(dt.date.fromisoformat(dia)) == self.TIPOS[tipo]
+            for (dia,) in bd.execute('SELECT DISTINCT dia FROM viagens WHERE dia BETWEEN ? AND ? ORDER BY dia', (desde, a_contar[1])).fetchall():
+                conta = dia >= a_contar[0] and (not tipo or tipo_dia(dt.date.fromisoformat(dia)) == self.TIPOS[tipo])
                 medidas = 0
                 for a, b, hora, n, soma in bd.execute(f'''SELECT a.paragem, b.paragem, (a.hora - ?) / 3600 % 24, count(*), sum(b.hora - a.hora) FROM viagens v
                         JOIN passagens a ON a.id_viagem = v.id JOIN passagens b ON b.id_viagem = a.id_viagem AND b.ordem = a.ordem + 1
@@ -1785,7 +1881,7 @@ class Atrasos:
                               'perda': round(soma / n - normal), 'total': round((soma - normal * n) / max(usados, 1) / 60, 1), 'linhas': linhas, 'desenho': desenho})
             saida.sort(key=lambda x: -x['total'])
             return {'dias': max(usados, 1), 'poucos': sum(x[0] < self.MEDICOES for x in escolha.values()), 'trocos': saida}
-        return self._ler(('trocos', h.versao, horas, tipo, dias, desde), 600, fazer)
+        return self._ler(('trocos', h.versao, horas, tipo, dias, desde, a_contar), 600, fazer)
 
     def habitual(self, paragem, agora):
         """Função (linha ou None, hora Unix) -> {atraso, n}: o costume nesta paragem nos últimos 60 dias, ou None se há poucos dados."""
@@ -1867,6 +1963,7 @@ def relatorio(nome, args):
     if not os.path.exists(caminho):
         print('Ainda não há registo. Precisa de REGISTO=1 no serviço.')
         return 1
+    ler_tipos_dia(DADOS)
     bd = sqlite3.connect(caminho, timeout=30)
     try:
         bd.create_function('hora', 1, lambda t: dt.datetime.fromtimestamp(t, LISBOA).strftime('%H:%M:%S'))
@@ -2073,8 +2170,9 @@ class App:
             h, rotas, _ = self._tudo()
             viagem = q.get('viagem') if dia else None
             return a.perfil(h, rotas, linha, q.get('sentido'), q.get('base', 'distancia'), hora, q.get('tipo') or None, dias, dia, viagem or None, time.time())
-        if i == 'ranking' and dia and q.get('periodo') in a.MINIMO and q.get('grupo') in ('linhas', 'veiculos'):
-            return a.ranking(self._tudo()[0], q['periodo'], dia, q['grupo'], time.time())
+        if i == 'ranking' and dia and q.get('periodo') in a.MINIMO and q.get('grupo') in ('linhas', 'veiculos', 'paragens', 'trocos'):
+            h, rotas, _ = self._tudo()
+            return a.ranking(h, q['periodo'], dia, q['grupo'], time.time(), rotas)
         if i == 'trocos' and q.get('tipo', '') in ('', *a.TIPOS) and re.fullmatch(r'(\d\d?-\d\d?)?', q.get('horas', '')):
             x = [int(n) % 24 for n in q['horas'].split('-')] if q.get('horas') else None
             h, rotas, _ = self._tudo()
@@ -2174,7 +2272,8 @@ class Pedido(BaseHTTPRequestHandler):
         self._enviar(codigo, corpo, 'application/json; charset=utf-8', cache)
 
     def _ficheiro(self, caminho):
-        caminho = {'/atrasos': '/atrasos.html', '/trocos': '/trocos.html'}.get(caminho, caminho)
+        if caminho in ('/estatisticas', '/ranking', '/atrasos', '/trocos'):
+            caminho += '.html'
         real = os.path.realpath(os.path.join(PUBLICO, caminho.lstrip('/') or 'index.html')) if '\0' not in caminho else ''
         if not real.startswith(os.path.realpath(PUBLICO) + os.sep) or not os.path.isfile(real):
             return self._enviar(404, 'Não encontrado.'.encode(), 'text/plain; charset=utf-8', 'no-store')

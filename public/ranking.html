@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Os campeões dos atrasos em Braga</title>
+<meta name="description" content="As linhas, os autocarros, as paragens e os troços com mais atrasos em Braga. Site não oficial.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+</head>
+<body class="pagina">
+<header class="cimo">
+  <a class="volta" href="./">Mapa ao vivo</a>
+  <h1>Os campeões dos atrasos</h1>
+  <p class="oficial">Site não oficial</p>
+  <nav class="paginas" aria-label="Estatísticas"><a href="estatisticas">Resumo</a><a href="ranking" aria-current="page">Ranking</a><a href="atrasos">Atrasos</a><a href="trocos">Troços lentos</a></nav>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <section aria-labelledby="t-podio" id="ranking">
+    <h2 id="t-podio">Pódio</h2>
+    <div class="filtros">
+      <div class="separadores" role="group" aria-label="Período"><button type="button" class="botao" data-periodo="dia">Dia</button><button type="button" class="botao" data-periodo="semana">Semana</button><button type="button" class="botao" data-periodo="mes">Mês</button></div>
+      <div class="separadores" role="group" aria-label="Categoria"><button type="button" class="botao" data-ranking="linhas">Linhas</button><button type="button" class="botao" data-ranking="veiculos">Autocarros</button><button type="button" class="botao" data-ranking="paragens">Paragens</button><button type="button" class="botao" data-ranking="trocos">Troços</button></div>
+    </div>
+    <div class="filtros periodo"><button type="button" class="botao" id="r-antes" aria-label="Período anterior">‹</button><b id="r-periodo" aria-live="polite"></b><button type="button" class="botao" id="r-depois" aria-label="Período seguinte">›</button></div>
+    <ol id="r-podio" class="podio"></ol>
+    <p id="r-frase" class="frase" aria-live="polite"></p>
+    <ol id="r-lista" class="trocos ranking" start="4"></ol>
+    <button type="button" class="botao" id="r-todos" hidden></button>
+    <p id="r-nota" class="nota"></p>
+  </section>
+  <section aria-labelledby="t-pontuais" id="pontuais" hidden>
+    <h2 id="t-pontuais">Os mais pontuais</h2>
+    <ol id="r-pontuais" class="trocos ranking"></ol>
+    <p class="nota">Quem mais vezes passou à hora: até 2 minutos antes ou depois do horário.</p>
+  </section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="comum.js"></script>
+<script src="ranking.js"></script>
+</body>
+</html>

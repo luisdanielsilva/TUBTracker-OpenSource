@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Estatísticas dos autocarros de Braga</title>
+<meta name="description" content="Como andam os autocarros de Braga: atrasos, ranking e troços lentos. Site não oficial.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+</head>
+<body class="pagina">
+<header class="cimo">
+  <a class="volta" href="./">Mapa ao vivo</a>
+  <h1>Estatísticas</h1>
+  <p class="oficial">Site não oficial</p>
+  <nav class="paginas" aria-label="Estatísticas"><a href="estatisticas" aria-current="page">Resumo</a><a href="ranking">Ranking</a><a href="atrasos">Atrasos</a><a href="trocos">Troços lentos</a></nav>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <section aria-labelledby="e-dia">
+    <h2 id="e-dia">Último dia com dados</h2>
+    <p id="e-tipo" class="nota" hidden></p>
+    <div id="e-resumo" class="resumo"><p class="nota">A carregar…</p></div>
+  </section>
+  <div class="cartoes">
+    <a class="cartao" href="ranking"><h2>Ranking</h2><p>Os campeões dos atrasos do dia, da semana e do mês.</p><p id="e-ranking" class="destaque"></p><span class="ir">Ver ranking</span></a>
+    <a class="cartao" href="atrasos"><h2>Atrasos</h2><p>Quanto se atrasa cada linha, paragem e autocarro, e onde perde tempo.</p><p id="e-atrasos" class="destaque"></p><span class="ir">Ver atrasos</span></a>
+    <a class="cartao" href="trocos"><h2>Troços lentos</h2><p>Em que ruas os autocarros perdem mais tempo, no mapa.</p><p id="e-trocos" class="destaque"></p><span class="ir">Ver mapa</span></a>
+  </div>
+  <section aria-labelledby="como" class="texto">
+    <h2 id="como">Como medimos</h2>
+    <p>Pedimos à TUB a posição dos autocarros cerca de uma vez por minuto e calculamos a hora a que cada um passa em cada paragem. O atraso é a diferença para o horário oficial, com um erro habitual de cerca de meio minuto por passagem.</p>
+    <ul>
+      <li><b>À hora</b> quer dizer até 2 minutos antes ou depois do horário.</li>
+      <li><b>A primeira paragem de cada viagem não conta</b>, porque o autocarro espera lá pela hora de sair.</li>
+      <li><b>O horário da TUB reparte o tempo de cada viagem por igual entre as paragens</b>, sem contar com a distância. A meio do percurso, parte da diferença pode vir do próprio horário e não do autocarro.</li>
+      <li><b>Nem todos os autocarros se veem.</b> Uma viagem que não foi vista pode ter sido feita por um autocarro que não transmite a posição: não quer dizer que tenha falhado.</li>
+      <li><b>Horas pouco certas ficam de fora.</b> Quando falta o sinal durante mais de 2 minutos, essa passagem não entra nas médias.</li>
+      <li>Os registos começaram a 30 de dezembro de 2026. Com poucos dias, as médias ainda mudam bastante.</li>
+    </ul>
+  </section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="comum.js"></script>
+<script src="estatisticas.js"></script>
+</body>
+</html>

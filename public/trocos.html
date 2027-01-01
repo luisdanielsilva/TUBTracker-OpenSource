@@ -14,10 +14,11 @@
 </head>
 <body class="pagina">
 <header class="cimo">
-  <a class="volta" href="atrasos">Atrasos</a>
-  <h1>Onde se perde tempo</h1>
+  <a class="volta" href="./">Mapa ao vivo</a>
+  <h1>Troços lentos</h1>
   <p class="oficial">Site não oficial</p>
-  <p class="nota">Tempo que os autocarros demoram entre duas paragens seguidas, juntando todas as linhas que lá passam. Inclui as paragens e a entrada de passageiros.</p>
+  <nav class="paginas" aria-label="Estatísticas"><a href="estatisticas">Resumo</a><a href="ranking">Ranking</a><a href="atrasos">Atrasos</a><a href="trocos" aria-current="page">Troços lentos</a></nav>
+  <p class="nota">Tempo que os autocarros demoram entre duas paragens seguidas, juntando todas as linhas que lá passam. Inclui as paragens e a entrada de passageiros. <a href="estatisticas#como">Como medimos</a></p>
   <p id="aviso" role="status" hidden></p>
 </header>
 <main>
@@ -43,6 +44,7 @@
 <noscript><p>Esta página precisa de JavaScript.</p></noscript>
 <script src="vendor/maplibre-gl.js"></script>
 <script src="mapa-estilo.js"></script>
+<script src="comum.js"></script>
 <script src="trocos.js"></script>
 </body>
 </html>

@@ -26,7 +26,14 @@ Reports (add a date and/or `--csv`):
     python3 servidor.py --paragens               # average time at each stop
     python3 servidor.py --transito               # bus speed by hour on the streets listed in TROCOS
 
+The chart button on the map opens `/estatisticas`: a summary of the last full day, with tabs for the ranking, the delays and the slow sections.
+
+The page `/ranking` shows who runs latest by day, week or month: lines, buses, stops and sections. The criterion is in one place, `Atrasos.criterio` in `servidor.py`.
+
 The page `/atrasos` compares the official timetable with the time each bus really passed: by line, stop, bus, hour and day. It also shows where along each route time is lost and gained, and ranks the most delayed lines and buses by day, week and month. Every passing time carries a quality measure: those computed across a signal gap of more than 2 minutes are left out, and each day shows how many scheduled trips were really seen.
+
+TUB sometimes runs another day's timetable without saying so in its file (on 31 December 2026 it ran the Saturday one). The recorder notices this from the trips it sees and notes the day in `dados/dias.json`, which can also be edited by hand.
+
 The page `/trocos` is a flat map of the sections between stops where buses lose most time, by hour and type of day.
 Once there is enough history, the map also shows the usual delay for buses that have no live data yet.
 

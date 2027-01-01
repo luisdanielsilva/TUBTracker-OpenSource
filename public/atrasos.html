@@ -15,9 +15,8 @@
   <a class="volta" href="./">Mapa ao vivo</a>
   <h1>Atrasos dos autocarros</h1>
   <p class="oficial">Site não oficial</p>
-  <p class="nota">Diferença entre o horário da TUB e a hora a que cada autocarro passou, calculada pelo GPS. Erro habitual de cerca de meio minuto por passagem. Até 2 minutos para qualquer lado conta como à hora. A primeira paragem de cada viagem não entra nas médias.</p>
-  <p class="nota">O horário da TUB reparte o tempo de cada viagem por igual entre as paragens, sem contar com a distância. Por isso, a meio do percurso, parte da diferença pode vir do próprio horário e não do autocarro.</p>
-  <p class="nota"><a href="trocos">Ver no mapa onde os autocarros perdem mais tempo</a></p>
+  <nav class="paginas" aria-label="Estatísticas"><a href="estatisticas">Resumo</a><a href="ranking">Ranking</a><a href="atrasos" aria-current="page">Atrasos</a><a href="trocos">Troços lentos</a></nav>
+  <p class="nota">Diferença entre o horário da TUB e a hora a que cada autocarro passou, calculada pelo GPS. <a href="estatisticas#como">Como medimos</a></p>
   <p id="aviso" role="status" hidden></p>
 </header>
 <main>
@@ -34,18 +33,6 @@
     <p id="m-frase" class="frase" aria-live="polite"></p>
     <div class="graficos"><figure id="g-horas"></figure><figure id="g-dias"></figure></div>
     <div id="m-linhas"></div>
-  </section>
-  <section aria-labelledby="t-ranking" id="ranking" hidden>
-    <h2 id="t-ranking">Os mais atrasados</h2>
-    <div class="filtros">
-      <div class="separadores" role="group" aria-label="Período"><button type="button" class="botao" data-periodo="dia">Dia</button><button type="button" class="botao" data-periodo="semana">Semana</button><button type="button" class="botao" data-periodo="mes">Mês</button></div>
-      <div class="separadores" role="group" aria-label="Ordenar"><button type="button" class="botao" data-ranking="linhas">Linhas</button><button type="button" class="botao" data-ranking="veiculos">Autocarros</button></div>
-    </div>
-    <div class="filtros periodo"><button type="button" class="botao" id="r-antes" aria-label="Período anterior">‹</button><b id="r-periodo" aria-live="polite"></b><button type="button" class="botao" id="r-depois" aria-label="Período seguinte">›</button></div>
-    <p id="r-frase" class="frase"></p>
-    <ol id="r-lista" class="trocos ranking"></ol>
-    <button type="button" class="botao" id="r-todos" hidden></button>
-    <p id="r-nota" class="nota"></p>
   </section>
   <section aria-labelledby="t-onde" id="onde">
     <h2 id="t-onde">Onde se perde e se ganha tempo</h2>
@@ -66,11 +53,12 @@
     <ol id="o-trocos" class="trocos"></ol>
     <p id="o-nota" class="nota"></p>
   </section>
-  <section aria-labelledby="t-dia">
+  <section aria-labelledby="t-dia" id="um-dia">
     <h2 id="t-dia">Um dia</h2>
     <div class="filtros"><button type="button" class="botao" id="d-antes" aria-label="Dia anterior">‹</button>
       <label>Dia <input id="d-dia" type="date"></label>
       <button type="button" class="botao" id="d-depois" aria-label="Dia seguinte">›</button></div>
+    <p id="d-tipo" class="nota" hidden></p>
     <div id="d-resumo" class="resumo"></div>
     <figure id="g-dia"></figure>
     <div class="filtros"><div class="separadores" role="group" aria-label="Agrupar por">
@@ -88,6 +76,7 @@
 </main>
 <div id="dica" hidden></div>
 <noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="comum.js"></script>
 <script src="atrasos.js"></script>
 </body>
 </html>

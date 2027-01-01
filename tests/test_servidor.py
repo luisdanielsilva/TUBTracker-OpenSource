@@ -422,6 +422,32 @@ class Quilometros(unittest.TestCase):
         self.r.receber(self.h, self.rotas, [], as_(15))
         self.assertEqual(self.ver('SELECT id_viagem, ordem, falha FROM passagens ORDER BY 1, 2'), antes)
 
+    def test_dia_com_o_horario_de_outro_tipo(self):
+        extra = ''.join(f'd{k},2,domingo,LESTE,f\n' for k in range(25))
+        horas = ''.join(f'd{k},{h:02}:{2 * i:02}:00,{h:02}:{2 * i:02}:00,{c},{i + 1}\n' for k in range(25) for h in (10,) for i, c in enumerate('ABCD'))
+        self.h = s.Horario(fazer_zip(extra_viagens=extra, extra_horas=horas))
+        self.rotas = s.Rotas(self.h, s.Estradas('/nao/existe.json'))
+        self.addCleanup(s.TIPOS_DIA.clear)
+        quarta = dt.date(2026, 12, 30)
+        for k in range(25):                              # quarta-feira, mas só circulam as viagens de domingo
+            with mock.patch.object(s, 'registar'):
+                self.ler(f'd{k}', 0, as_(10, 0, k))
+            if k == 0:
+                self.assertEqual(s.tipo_dia(quarta), 'dia útil')
+                self.assertIn(('t1',), self.ver("SELECT viagem FROM previstas"))
+        with mock.patch.object(s, 'registar'):
+            self.ler('d0', 300, as_(10, 40))
+        self.assertEqual((s.tipo_dia(quarta), s.tipo_calendario(quarta), s.tipo_dia(quarta + dt.timedelta(1))), ('domingo/feriado', 'dia útil', 'dia útil'))
+        self.assertEqual(self.h.ativos(quarta), frozenset({'domingo'}))      # o mapa também passa a mostrar as horas certas
+        previstas = {x[0] for x in self.ver("SELECT viagem FROM previstas WHERE dia = '2026-12-30'")}
+        self.assertTrue('d3' in previstas and 't1' not in previstas)
+        a = s.Atrasos(os.path.join(self.pasta.name, 'registo.db'))       # lê outra vez o ficheiro
+        d = a.dia('2026-12-30')
+        self.assertEqual((d['tipo'], d['trocado']), ('domingo/feriado', True))
+        self.abrir()                                     # depois de reiniciar fica tudo igual
+        self.r.receber(self.h, self.rotas, [], as_(11))
+        self.assertEqual({x[0] for x in self.ver("SELECT viagem FROM previstas WHERE dia = '2026-12-30'")}, previstas)
+
     def test_trocos_lentos(self):
         with self.r.bd:
             for k in range(12):                          # 6 de tarde e 6 à noite: B-C demora 5 min de tarde e 1 à noite; C-D sempre 1
@@ -435,6 +461,9 @@ class Quilometros(unittest.TestCase):
         self.assertEqual([(x['de'], x['para'], x['metros'], x['n'], x['tempo'], x['perda'], x['total'], x['noite'], '2' in x['linhas']) for x in r['trocos']],
                          [('B', 'C', 500, 6, 300, 240, 24.0, True, True), ('C', 'D', 500, 5, 60, 0, 0.0, True, True)])
         self.assertEqual(a.trocos(self.h, self.rotas, None, 'sabado', 30, as_(23))['trocos'], [])
+        r = a.ranking(self.h, 'dia', '2026-12-30', 'trocos', as_(23), self.rotas)            # o dia todo: 6 a 5 min e 6 a 1, contra 1 à noite
+        self.assertEqual([(x['de'], x['para'], x['n'], x['perda'], x['total']) for x in r['lista']], [('B', 'C', 12, 120, 24.0)])
+        self.assertEqual(a.ranking(self.h, 'dia', '2026-12-29', 'trocos', as_(23), self.rotas)['lista'], [])
 
     def test_ranking(self):
         with self.r.bd:
@@ -458,6 +487,10 @@ class Quilometros(unittest.TestCase):
         self.assertEqual(([(x['id'], x['linhas'], x['face']) for x in r['lista']], r['fora']), ([('77', ['2'], 0), ('88', ['9'], 0)], 1))
         self.assertEqual([a.ranking(self.h, 'mes', x, 'linhas', as_(20))[k] for x, k in (('2026-12-30', 'inicio'), ('2026-12-30', 'fim'), ('2027-02-10', 'fim'))], ['2026-12-01', '2026-12-31', '2027-02-28'])
         self.assertEqual(a.ranking(self.h, 'dia', '2026-12-28', 'linhas', as_(20))['viagens'], 13)
+        r = a.ranking(self.h, 'semana', '2026-12-30', 'linhas', as_(20))
+        self.assertEqual([x['pontuais'] for x in r['lista']], [0, .833])
+        r = a.ranking(self.h, 'dia', '2026-12-28', 'paragens', as_(20))      # B, C e D: 6 a 10 min, 1 a 75 min, 5 à hora, 1 a 58 min; em B mais uma
+        self.assertEqual([(x['id'], x['viagens'], x['tipico'], x['dias_tarde']) for x in r['lista']], [('B', 14, 600, 1), ('C', 13, 600, 1), ('D', 13, 600, 1)])
 
     def test_onde_se_perde_tempo(self):
         # Horário: 2 min por troço de 500 m. O autocarro sai 1 min tarde, faz B-C em 4 min e C-D em 1 min.
@@ -623,6 +656,8 @@ class Site(unittest.TestCase):
         self.assertTrue(self.app.erro_horario)
         for c in ('estado', 'rede', 'veiculos', 'malha', 'paragem/B', 'viagem/t1', 'linha/2', 'atrasos/dias'):
             self.assertEqual(self.pedir('/api/' + c)[0], 200, c)
+        for c in ('/', '/estatisticas', '/ranking', '/atrasos', '/trocos'):
+            self.assertEqual(self.pedir(c)[0], 200, c)
         for c in ('/api/paragem/zz', '/api/viagem/zz', '/api/linha/9', '/api/x', '/api/atrasos', '/api/atrasos/x', '/api/atrasos/dia?dia=ontem', '/api/atrasos/perfil?linha=zz', '/api/atrasos/perfil?linha=2&hora=x', '/../servidor.py', '/..%2fservidor.py', '/%2e%2e/servidor.py',
                   '/dados/tub.zip', '/vendor', '/%00'):
             self.assertEqual(self.pedir(c)[0], 404, c)

@@ -109,8 +109,8 @@ details[open] > summary::before { transform:rotate(45deg); }
 
 /* barra */
 #barra { position:fixed; right:12px; bottom:38px; display:flex; align-items:center; gap:4px; padding:5px; background:var(--painel); border-radius:14px; box-shadow:var(--sombra); z-index:2; }
-#barra button { min-width:42px; height:42px; padding:0 9px; border-radius:10px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:15px; }
-#barra button:hover { background:var(--toque); }
+#barra button, #barra a { color:inherit; text-decoration:none; min-width:42px; height:42px; padding:0 9px; border-radius:10px; display:flex; align-items:center; justify-content:center; gap:8px; font-weight:600; font-size:15px; }
+#barra button:hover, #barra a:hover { background:var(--toque); }
 #barra svg { width:22px; height:22px; flex:none; }
 #b-norte .n { fill:#d6402b; stroke:none; } #b-norte .s { fill:var(--suave); stroke:none; }
 #horas { display:flex; flex-direction:column; padding:0 10px; line-height:1.1; white-space:nowrap; }

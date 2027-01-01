@@ -1,37 +1,9 @@
 'use strict';
 /* Página /atrasos: horário oficial contra a hora real de passagem. */
 (() => {
-const $ = s => document.querySelector(s);
-const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const limpar = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const POUCO = 20;                                        // com menos passagens, a média fica marcada como pouco segura
-let paragens = new Map(), nomes = new Map(), dias = [], diaAtual = null, dadosDia = null, grupo = 'linhas', ordem = ['n', -1], media = null, pedido = {dia:0, media:0, viagens:0, perfil:0, ranking:0}, viagemPerfil = null, qualidade = null;
-let rk = {periodo:'semana', grupo:'linhas', dia:null, todos:false, r:null};
-
-async function api(caminho, q) {
-  let r;
-  try { r = await fetch('api/' + caminho + (q ? '?' + new URLSearchParams(q) : '')); } catch { throw Error('Sem ligação ao servidor.'); }
-  const c = await r.json().catch(() => null);
-  if (!r.ok || !c) throw Error(r.status === 404 ? 'Ainda não há dados para mostrar.' : c?.erro || `O servidor respondeu com o erro ${r.status}.`);
-  return c;
-}
-function avisar(t) { $('#aviso').hidden = !t; $('#aviso').textContent = t || ''; }
-const tentar = f => async (...a) => { try { avisar(); await f(...a); } catch (e) { avisar(e.message); } };
-
-const min1 = s => (Math.abs(s) / 60).toFixed(1).replace('.', ',');
-/* Vermelho quando está atrasado ou perde tempo, verde quando está adiantado ou ganha tempo. */
-const cor = s => Math.abs(s) < 3 ? '' : s > 0 ? 'tarde' : 'cedo';
-const pintar = (s, t) => cor(s) ? `<span class="${cor(s)}">${t}</span>` : t;
-const sinal = s => s === null ? '–' : pintar(s, (Math.abs(s) < 3 ? '' : s > 0 ? '+' : '−') + min1(s) + ' min');
-const falado = s => Math.abs(s) < 30 ? 'à hora certa' : pintar(s, simples(s));
-const simples = s => Math.abs(s) < 30 ? 'à hora certa' : `${min1(s)} min ${s > 0 ? 'atrasado' : 'adiantado'}`;
-const maiuscula = t => t[0].toUpperCase() + t.slice(1);
-const pct = x => x === null ? '–' : Math.round(x * 100) + '%';
-const HORA = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'});
-const relogio = s => HORA.format(new Date(s * 1000));
-const data = (d, o = {day:'numeric', month:'short'}) => new Intl.DateTimeFormat('pt-PT', {...o, timeZone:'UTC'}).format(new Date(d + 'T12:00:00Z'));
-const nomeParagem = id => paragens.get(id)?.nome || 'Paragem ' + id;
-const passagens = n => `${n.toLocaleString('pt-PT')} ${n === 1 ? 'passagem' : 'passagens'}`;
+let nomes = new Map(), dias = [], diaAtual = null, dadosDia = null, grupo = 'linhas', ordem = ['n', -1], media = null, pedido = {dia:0, media:0, viagens:0, perfil:0}, viagemPerfil = null, qualidade = null;
 
 /* ------------------------------------------------------------- gráficos */
 
@@ -145,42 +117,8 @@ const verPerfil = tentar(async () => {
     + ' Nas médias só entram viagens vistas em pelo menos 80% do percurso. O primeiro troço não entra, porque o autocarro espera pela hora de sair. Numa só viagem, cada troço pode falhar por meio minuto ou mais.';
 });
 
-/* ------------------------------------------------------ os mais atrasados */
-
-const verRanking = tentar(async () => {
-  const meu = ++pedido.ranking, r = await api('atrasos/ranking', {periodo:rk.periodo, dia:rk.dia, grupo:rk.grupo});
-  if (meu !== pedido.ranking) return;
-  rk.r = r; $('#ranking').hidden = false;
-  mostrarRanking();
-});
-function mostrarRanking() {
-  const r = rk.r, linhas = rk.grupo === 'linhas', l = r.lista, um = r.periodo === 'dia', longa = {day:'numeric', month:'long', year:'numeric'};
-  for (const b of document.querySelectorAll('[data-periodo]')) b.setAttribute('aria-pressed', b.dataset.periodo === rk.periodo);
-  for (const b of document.querySelectorAll('[data-ranking]')) b.setAttribute('aria-pressed', b.dataset.ranking === rk.grupo);
-  $('#r-periodo').textContent = um ? data(r.inicio, {weekday:'long', ...longa}) : r.periodo === 'mes' ? maiuscula(data(r.inicio, {month:'long', year:'numeric'})) : `${data(r.inicio, r.inicio.slice(0, 4) === r.fim.slice(0, 4) ? {day:'numeric', month:'long'} : longa)} a ${data(r.fim, longa)}`;
-  $('#r-antes').disabled = !dias.some(d => d.dia < r.inicio); $('#r-depois').disabled = !dias.some(d => d.dia > r.fim);
-  const nome = x => linhas ? `Linha ${esc(x.id)} para ${esc(x.destino)}` : `Autocarro ${esc(x.id)}`, p = l[0];
-  $('#r-frase').innerHTML = !p ? 'Ainda não há viagens suficientes neste período.' : p.tipico <= 120 ? 'Neste período ninguém andou habitualmente atrasado.'
-    : `${linhas ? 'A mais atrasada' : 'O mais atrasado'}: <b>${nome(p)}</b>. Em metade das viagens, o atraso médio foi de ${pintar(p.tipico, min1(p.tipico) + ' min')} ou mais.`;
-  const maximo = Math.max(300, ...l.map(x => Math.abs(x.tipico)));
-  $('#r-lista').innerHTML = (rk.todos ? l : l.slice(0, 10)).map((x, k) => {
-    const abre = linhas || um, t = [`mais de 5 min de atraso em ${pct(x.tarde)} das ${x.viagens} viagens`];
-    if (!um && r.dias > 1) t.push(`${x.dias_tarde} de ${x.dias} ${x.dias === 1 ? 'dia' : 'dias'} com atraso`);
-    if (x.previstas) t.push(`${x.vistas} de ${x.previstas} viagens vistas${poucoVista(x) ? ', <b>poucos dados</b>' : ''}`);
-    if (!linhas) t.push(`${x.linhas.length === 1 ? 'linha' : 'linhas'} ${x.linhas.slice(0, 5).map(esc).join(', ')}${x.linhas.length > 5 ? ' e outras' : ''}`, `${sinal(x.face)} face ao habitual nessas linhas`);
-    return `<li><span class="lugar">${k + 1}</span><span>${abre ? `<button type="button" data-k="${k}">${nome(x)}</button>` : `<b class="nome">${nome(x)}</b>`}<small>${t.join(' · ')}</small></span>
-      <span class="eixo" aria-hidden="true"><i class="${x.tipico >= 0 ? 'perde' : 'ganha'}" style="width:${(Math.abs(x.tipico) / maximo * 100).toFixed(1)}%"></i></span><b>${sinal(x.tipico)}</b></li>`;
-  }).join('');
-  $('#r-todos').hidden = l.length <= 10; $('#r-todos').textContent = rk.todos ? 'Ver só os 10 primeiros' : `Ver todos (${l.length})`;
-  $('#r-nota').textContent = `Ordenado pelo atraso típico: o do meio, com as viagens postas por ordem, para uma só viagem muito má não decidir o lugar. ${r.viagens.toLocaleString('pt-PT')} viagens em ${r.dias === 1 ? '1 dia' : r.dias + ' dias'} com registos.`
-    + ` Só entram viagens vistas em pelo menos metade do percurso e ${linhas ? 'linhas' : 'autocarros'} com ${r.minimo} viagens ou mais${r.fora ? ` (${r.fora} de fora)` : ''}.`
-    + (linhas ? '' : ' Um autocarro que só faz linhas difíceis fica mais acima, por isso mostramos também a diferença para o habitual nas linhas que fez.');
-}
-
 /* --------------------------------------------------------------- um dia */
 
-/* De madrugada, o dia que começa ainda está quase vazio: abre o anterior. */
-const diaCheio = () => (dias.findLast(d => d.n >= 1000) || dias[dias.length - 1])?.dia;
 const abrirDia = tentar(async dia => {
   const meu = ++pedido.dia, r = await api('atrasos/dia', {dia});
   if (meu !== pedido.dia) return;
@@ -192,8 +130,6 @@ const abrirDia = tentar(async dia => {
   qualidade = q;
   mostrarQualidade(); mostrarTabela();
 });
-/* Com menos de metade das viagens vistas, as médias da linha dizem pouco. */
-const poucoVista = x => x.previstas > 0 && x.vistas < x.previstas / 2;
 function mostrarQualidade() {
   const q = qualidade, g = q.geral, parte = (a, b) => b ? pct(a / b) : '–';
   $('#d-qualidade').hidden = !g.previstas;
@@ -210,6 +146,7 @@ function mostrarDia() {
   $('#d-resumo').innerHTML = g.n ? [[sinal(g.media), 'atraso médio'], [pct(g.pontuais), 'das passagens à hora'], [g.viagens.toLocaleString('pt-PT'), 'viagens'], [g.n.toLocaleString('pt-PT'), 'passagens em paragens']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')
     : '<p class="nota">Não há registos neste dia.</p>';
   grafico('#g-dia', `Atraso médio por hora, ${data(diaAtual, {weekday:'long', day:'numeric', month:'long'})} (minutos)`, comHoras(dadosDia.horas), 'barras');
+  $('#d-tipo').hidden = !dadosDia.trocado; $('#d-tipo').textContent = horarioTrocado(dadosDia);
   mostrarTabela();
 }
 const NOME = {linhas:id => ['Linha ' + id, nomes.get(id) || ''], paragens:id => [nomeParagem(id), id], veiculos:id => ['Autocarro ' + id, '']};
@@ -250,22 +187,6 @@ $('#d-viagens').addEventListener('click', e => {
   $('#o-linha').value = b.dataset.linha; $('#o-sentido').innerHTML = ''; verPerfil(); $('#onde').scrollIntoView();
 });
 $('#m-linhas').addEventListener('click', e => { const b = e.target.closest('[data-linha]'); if (b) { $('#m-linha').value = b.dataset.linha; verMedia(); } });
-$('#ranking').addEventListener('click', async e => {
-  const b = e.target.closest('button'), r = rk.r, ultimo = diaCheio();
-  if (!b || !r) return;
-  if (b.id === 'r-todos') { rk.todos = !rk.todos; mostrarRanking(); return; }
-  if (b.dataset.k) {
-    const x = r.lista[b.dataset.k];
-    if (rk.grupo === 'veiculos') { await abrirDia(r.inicio); verViagens('veiculo', x.id); return; }
-    viagemPerfil = null; $('#o-linha').value = x.id; $('#o-sentido').innerHTML = `<option value="${esc(x.sentido)}" selected></option>`;
-    verPerfil(); $('#onde').scrollIntoView(); return;
-  }
-  if (b.dataset.periodo) { rk.periodo = b.dataset.periodo; rk.dia = r.fim < ultimo ? r.fim : ultimo; }
-  if (b.dataset.ranking) rk.grupo = b.dataset.ranking;
-  if (b.id === 'r-antes') rk.dia = dias.filter(d => d.dia < r.inicio).pop().dia;
-  if (b.id === 'r-depois') rk.dia = dias.find(d => d.dia > r.fim).dia;
-  rk.todos = false; verRanking();
-});
 $('#d-dia').addEventListener('change', e => { if (e.target.value) abrirDia(e.target.value); });
 $('#d-antes').addEventListener('click', () => { const d = dias.filter(d => d.dia < diaAtual).pop(); if (d) abrirDia(d.dia); });
 $('#d-depois').addEventListener('click', () => { const d = dias.find(d => d.dia > diaAtual); if (d) abrirDia(d.dia); });
@@ -280,7 +201,7 @@ $('#d-tabela').addEventListener('click', e => {
 
 tentar(async () => {
   const [rede, ds] = await Promise.all([api('rede'), api('atrasos/dias')]);
-  paragens = new Map(rede.paragens.map(p => [p[0], {nome:p[1]}]));
+  paragens = new Map(rede.paragens.map(p => [p[0], p[1]]));
   for (const [, num, nome] of rede.linhas) if (!nomes.has(num)) nomes.set(num, nome);
   dias = ds.dias;
   $('#m-linha').insertAdjacentHTML('beforeend', [...nomes].map(([n, t]) => `<option value="${esc(n)}">${esc(n)} · ${esc(t)}</option>`).join(''));
@@ -295,7 +216,11 @@ tentar(async () => {
   if (!dias.length) { avisar('Ainda não há dados para mostrar.'); return; }
   $('#d-dia').min = dias[0].dia; $('#d-dia').max = dias[dias.length - 1].dia;
   $('#o-dia').min = dias[0].dia; $('#o-dia').max = dias[dias.length - 1].dia;
-  rk.dia = diaCheio();
-  await Promise.all([verMedia(), verRanking(), verPerfil(), abrirDia(diaCheio())]);
+  // Quem vem do ranking traz a linha e o sentido, ou o dia e o autocarro; a ligação salta para a secção certa depois de tudo carregado.
+  const secao = {'#onde':'#onde', '#dia':'#um-dia'}[location.hash], dia = dias.some(d => d.dia === q.get('dia')) ? q.get('dia') : diaCheio(dias);
+  if (q.get('sentido')) $('#o-sentido').innerHTML = `<option value="${esc(q.get('sentido'))}" selected></option>`;
+  await Promise.all([verMedia(), verPerfil(), abrirDia(dia)]);
+  if (secao) $(secao).scrollIntoView();
+  if (q.get('veiculo')) await verViagens('veiculo', q.get('veiculo'));
 })();
 })();

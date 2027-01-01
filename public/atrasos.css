@@ -31,11 +31,33 @@ figure text { fill:var(--suave); font:12px Barlow, sans-serif; }
 td button, td a { color:var(--azul); font-weight:600; text-align:left; min-height:32px; text-decoration:none; }
 .pagina .nota { margin:8px 0; }
 
-/* os mais atrasados */
+/* separadores das páginas de estatísticas */
+.paginas { display:flex; gap:4px; margin:12px 0 4px; overflow-x:auto; border-bottom:1.5px solid var(--linha); }
+.paginas a { flex:none; display:flex; align-items:center; min-height:44px; padding:0 14px; color:var(--suave); font-weight:600; text-decoration:none; border-bottom:3px solid transparent; border-radius:8px 8px 0 0; }
+.paginas a:hover { color:var(--texto); background:var(--toque); } .paginas a:focus-visible { outline-offset:-3px; }
+.paginas a[aria-current] { color:var(--texto); border-bottom-color:var(--ambar); }
+@media (max-width:420px) { .paginas { gap:0; } .paginas a { padding:0 10px; font-size:15px; } }
+
+/* resumo */
+.cartoes { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:16px; margin-bottom:16px; }
+.cartao { display:flex; flex-direction:column; background:var(--cartao); border-radius:18px; padding:18px; color:var(--texto); text-decoration:none; border:1.5px solid transparent; }
+.cartao:hover { border-color:var(--azul); } .cartao p { margin:6px 0; color:var(--suave); font-size:15px; } .cartao h2 { margin:0; }
+.cartao .destaque { color:var(--texto); font-weight:600; font-size:17px; } .cartao .destaque:empty { display:none; } .destaque small { display:block; color:var(--suave); font-weight:400; font-size:13px; }
+.cartao .ir { margin-top:auto; padding-top:8px; color:var(--azul); font-weight:600; } .cartao .ir::after { content:' ›'; }
+.texto p, .texto li { font-size:16px; line-height:1.45; } .texto ul { padding-left:20px; } .texto li { margin:8px 0; } #como { scroll-margin-top:12px; }
+
+/* ranking */
+.podio { list-style:none; margin:14px 0; padding:0; display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; align-items:end; }
+.podio li { background:var(--toque); border-radius:14px; padding:14px; display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; }
+.podio .l1 { order:2; padding-block:24px; box-shadow:inset 0 0 0 2px var(--ambar); } .podio .l2 { order:1; } .podio .l3 { order:3; }
+.medalha { font-size:34px; line-height:1; } .l1 .medalha { font-size:46px; } .podio .quem { font-weight:600; line-height:1.25; overflow-wrap:anywhere; }
+.podio .valor { font:700 28px/1.1 var(--cond); } .podio small { color:var(--suave); font-size:13px; }
+.podio a, .ranking a { color:var(--azul); font-weight:600; text-decoration:none; } .podio a:hover, .ranking a:hover { text-decoration:underline; }
+@media (max-width:640px) { .podio { grid-template-columns:1fr; } .podio li { order:0 !important; padding-block:14px !important; } }
 .periodo { align-items:center; } .periodo b { min-width:0; } #r-antes, #r-depois { min-width:42px; font-size:22px; line-height:1; }
 .pagina .ranking li { grid-template-columns:30px minmax(0, 1fr) minmax(60px, 28%) 74px; }
 .ranking .lugar { font:700 22px/1 var(--cond); color:var(--suave); text-align:right; }
-.ranking button { color:var(--azul); font-weight:600; text-align:left; min-height:32px; }
+.ranking button { color:var(--azul); font-weight:600; text-align:left; min-height:32px; } .ranking a { display:inline-block; padding:4px 0; }
 .ranking .eixo::before { left:0; } .ranking .eixo i { left:1px; right:auto; border-radius:0 4px 4px 0; }
 
 /* onde se perde e se ganha tempo */

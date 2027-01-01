@@ -1,26 +1,15 @@
 'use strict';
 /* Página /trocos: onde os autocarros perdem tempo, num mapa plano. */
 (() => {
-const $ = s => document.querySelector(s);
-const esc = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const CORES_PERDA = ['#8c98ab', '#df8b7c', '#d4604f', '#ad2320', '#650d12'], LIMITES = [15, 45, 90, 180], POUCAS = 20;
 const classe = s => LIMITES.filter(l => s >= l).length;
 const num = (x, c = 1) => x.toFixed(c).replace('.', ',');
 const tempo = s => s < 60 ? `${Math.round(s)} s` : `${num(s / 60)} min`;
 const kmh = (m, s) => num(m / s * 3.6, 0) + ' km/h';
 const linhasTexto = l => `${l.length === 1 ? 'linha' : 'linhas'} ${l.slice(0, 12).map(esc).join(', ')}${l.length > 12 ? ` e mais ${l.length - 12}` : ''}`;
-let mapa = null, dados = null, paragens = new Map(), escolhido = null, pedido = 0, enquadrado = false;
-const nome = id => paragens.get(id) || 'Paragem ' + id;
+let mapa = null, dados = null, escolhido = null, pedido = 0, enquadrado = false;
+const nome = nomeParagem;
 
-async function api(caminho, q) {
-  let r;
-  try { r = await fetch('api/' + caminho + (q ? '?' + new URLSearchParams(q) : '')); } catch { throw Error('Sem ligação ao servidor.'); }
-  const c = await r.json().catch(() => null);
-  if (!r.ok || !c) throw Error(r.status === 404 ? 'Ainda não há dados para mostrar.' : c?.erro || `O servidor respondeu com o erro ${r.status}.`);
-  return c;
-}
-function avisar(t) { $('#aviso').hidden = !t; $('#aviso').textContent = t || ''; }
-const tentar = f => async (...a) => { try { avisar(); await f(...a); } catch (e) { avisar(e.message); } };
 function descodificar(s) {
   const p = []; let i = 0, la = 0, lo = 0;
   const n = () => { let v = 0, d = 0, b; do { b = s.charCodeAt(i++) - 63; v |= (b & 31) << d; d += 5; } while (b >= 32); return v & 1 ? ~(v >> 1) : v >> 1; };
@@ -103,5 +92,7 @@ tentar(async () => {
   paragens = new Map(rede.paragens.map(p => [p[0], p[1]]));
   criarMapa();
   await carregar();
+  const q = new URLSearchParams(location.search), k = q.get('de') ? dados?.trocos.findIndex(x => x.de === q.get('de') && x.para === q.get('para')) : -1;
+  if (k >= 0) { enquadrado = true; escolher(k); } else if (q.get('de')) avisar('Esse troço não tem medições suficientes nos últimos 30 dias.');
 })();
 })();
