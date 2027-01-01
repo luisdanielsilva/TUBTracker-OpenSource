@@ -321,7 +321,7 @@ function criarMapa() {
     return;
   }
   const credito = new maplibregl.AttributionControl({compact:true, customAttribution:'Percursos TUB e OSRM'});
-  const porCredito = () => { if (mapa.hasControl(credito)) mapa.removeControl(credito); mapa.addControl(credito, pequeno.matches ? 'top-left' : 'bottom-right'); };
+  const porCredito = () => { if (mapa.hasControl(credito)) mapa.removeControl(credito); if (!pequeno.matches) mapa.addControl(credito, 'bottom-right'); };      // no telemóvel, os créditos são o texto #credito-mapa
   porCredito(); margens();
   pequeno.addEventListener('change', () => { porCredito(); margens(); });
   addEventListener('resize', margens);
