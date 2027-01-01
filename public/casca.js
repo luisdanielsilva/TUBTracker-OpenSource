@@ -31,7 +31,8 @@
   menu.setAttribute('aria-label', 'Menu');
   menu.innerHTML = `<div class="app-menu-topo"><img src="icone-192.png" alt="" width="44" height="44"><b>Autocarros de Braga</b><button type="button" id="app-fechar" aria-label="Fechar o menu">${i('<path d="m6 6 12 12M18 6 6 18"/>')}</button></div>
     <nav aria-label="Menu">${MENU.map(m => m ? `<a href="${m[0]}" class="${m[3] || ''}"${m[0].replace('.html', '') === grupo ? ' aria-current="page"' : ''}>${i(m[2])}<span>${m[1]}</span></a>` : '<hr>').join('')}</nav>
-    <p>Este site é independente e não tem ligação à TUB.</p>`;
+    <p>Este site é independente e não tem ligação à TUB.</p>
+    <p id="app-versao" hidden></p>`;
   document.body.prepend(barra);
   document.body.append(menu);
   const fechar = () => menu.close();
@@ -44,6 +45,28 @@
   });
   barra.querySelector('#app-idioma').addEventListener('click', () => Idioma.mudar());
   barra.querySelector('.app-nome').addEventListener('click', e => { if (grupo === './') { e.preventDefault(); location.hash = ''; } });
+
+  /* ----------------------------------------------------------- versão */
+
+  // O telemóvel reabre a app com a página que ficou em memória. Ao voltar, vê-se se há outra mais nova e recarrega-se.
+  let minha = null;
+  const caixaVersao = menu.querySelector('#app-versao'), aEscrever = () => menu.open || [...document.querySelectorAll('textarea, input[type=text], input[type=search], input[type=email], input:not([type])')].some(c => c.value.trim() && c.value !== c.defaultValue);
+  async function verVersao(voltou) {
+    navigator.serviceWorker?.getRegistration?.().then(r => r?.update()).catch(() => {});
+    let v;
+    try { const r = await fetch('api/versao', {cache:'no-store'}); if (!r.ok) return; v = (await r.json()).versao; } catch { return; }
+    if (!v) return;
+    minha ??= v;
+    if (v !== minha && voltou && !aEscrever()) return location.reload();
+    const d = new Date(minha * 1000), dois = x => String(x).padStart(2, '0');
+    caixaVersao.hidden = false;
+    caixaVersao.innerHTML = `<span>Versão de ${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()}, às ${dois(d.getHours())}:${dois(d.getMinutes())}.</span> <span>${v === minha ? 'É a mais recente.' : 'Há uma versão mais nova.'}</span><br><button type="button" class="botao" id="app-atualizar">Atualizar agora</button>`;
+    barra.classList.toggle('ha-nova', v !== minha);
+  }
+  caixaVersao.addEventListener('click', e => { if (e.target.closest('#app-atualizar')) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verVersao(true); });
+  setInterval(() => { if (document.visibilityState === 'visible') verVersao(false); }, 600000);
+  verVersao(false);
 
   /* ---------------------------------------------------------- posição */
 

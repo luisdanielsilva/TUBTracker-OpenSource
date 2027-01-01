@@ -655,7 +655,11 @@ window.TEXTOS_EN = {
 "Nenhum evento para esta escolha.": "No events for this selection.",
 "Parado há mais tempo do que o costume": "Stopped longer than usual",
 "desde as #": "since #",
-"desvio repetido nos últimos dias": "detour repeated in the last few days"
+"desvio repetido nos últimos dias": "detour repeated in the last few days",
+"Versão de #/#/#, às #.": "Version from #/#/#, at #.",
+"É a mais recente.": "It's the latest.",
+"Há uma versão mais nova.": "There's a newer version.",
+"Atualizar agora": "Update now"
 };
 window.REGRAS_EN = [
   [/^(.+) · Onde anda o autocarro\? Braga ao vivo$/, (m, t) => `${t(m[1])} · Where's my bus? Braga live`],

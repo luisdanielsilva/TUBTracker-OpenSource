@@ -196,3 +196,4 @@ dialog p { margin:4px 0 18px; font-size:15px; }
 .ligacoes { margin:8px 0 0; font-weight:600; font-size:15px; } .ligacoes a, .nota a { color:var(--azul); display:inline-block; padding:4px 0; }
 .desvio { border-left:5px solid #b45309; background:color-mix(in srgb, #f59e0b 16%, transparent); border-radius:8px; padding:9px 12px; margin:10px 0; } .desvio p { margin:4px 0 0; font-size:15px; } .desvio a { color:inherit; text-decoration:underline; }
 .desviada { color:#b45309; font-weight:600; } @media (prefers-color-scheme:dark) { .desviada { color:#fbbf24; } }
+#app-versao .botao { margin-top:8px; } .ha-nova #app-menu-b { position:relative; } .ha-nova #app-menu-b::after { content:''; position:absolute; top:8px; right:8px; width:11px; height:11px; border-radius:50%; background:#fff; border:2px solid var(--marinho); }

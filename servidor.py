@@ -2598,7 +2598,7 @@ class App:
         if caminho == 'avisos/mostrado':                 # o telemóvel diz se conseguiu mostrar o aviso
             self.avisos.endereco(q.get('endereco'))
             registar('avisos: telemóvel', 'mostrou' if not q.get('erro') else 'falhou ' + repr(str(q['erro'])[:200]),
-                     repr({k: str(q.get(k))[:20] for k in ('autorizacao', 'visiveis', 'aberta')}))
+                     repr({k: str(q.get(k))[:20] for k in ('autorizacao', 'visiveis', 'aberta', 'programa')}))
             return {'ok': True}
         if caminho in ('avisos/apagar', 'avisos/pendentes', 'avisos/experimentar'):
             return getattr(self.avisos, caminho[7:])(self.avisos.endereco(q.get('endereco')))
@@ -2655,6 +2655,11 @@ class App:
         if nome not in guardado:
             guardado[nome] = json.dumps(fazer(h, rotas), ensure_ascii=False, separators=(',', ':')).encode()
         return guardado[nome]
+
+    def api_versao(self):
+        """Quando mudou o último ficheiro do site. A app compara com a versão que tem aberta e atualiza-se."""
+        with os.scandir(PUBLICO) as ficheiros:
+            return {'versao': int(max(f.stat().st_mtime for f in ficheiros if f.is_file()))}
 
     def api_estado(self):
         h, agora = self.horario, time.time()
@@ -2865,7 +2870,7 @@ class Pedido(BaseHTTPRequestHandler):
     def _api(self, caminho, parametros):
         nome, _, i = caminho.partition('/')
         com_id = nome in ('paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos')
-        if nome not in ('estado', 'rede', 'veiculos', 'malha', 'hoje', 'paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos') or com_id != bool(i):
+        if nome not in ('estado', 'versao', 'rede', 'veiculos', 'malha', 'hoje', 'paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos') or com_id != bool(i):
             return self._json(404, {'erro': 'Endereço desconhecido.'})
         try:
             funcao = getattr(self.app, 'api_' + nome)

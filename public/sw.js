@@ -1,4 +1,5 @@
 'use strict';
+const PROGRAMA = 3;             // sobe a cada alteração deste ficheiro, para se saber qual corre no telemóvel
 /* Só trata dos avisos. Não guarda páginas: o site é sempre a versão mais recente. */
 addEventListener('install', () => skipWaiting());
 addEventListener('activate', e => e.waitUntil(clients.claim()));
@@ -21,7 +22,7 @@ addEventListener('push', e => e.waitUntil((async () => {
   try { await (await caches.open('avisos')).put('ultimo-aviso', new Response(JSON.stringify({hora:Date.now(), titulo:avisos[0].titulo, erro}))); } catch { /* só serve para diagnóstico */ }
   try {
     const visiveis = (await registration.getNotifications()).length, aberta = (await clients.matchAll({type:'window'})).some(c => c.visibilityState === 'visible');
-    await fetch('api/avisos/mostrado', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({endereco:s.endpoint, erro, visiveis, aberta, autorizacao:Notification.permission})});
+    await fetch('api/avisos/mostrado', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({endereco:s.endpoint, erro, visiveis, aberta, programa:PROGRAMA, autorizacao:Notification.permission})});
   } catch { /* idem */ }
 })()));
 addEventListener('notificationclick', e => {

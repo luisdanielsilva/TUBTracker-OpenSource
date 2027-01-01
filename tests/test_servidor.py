@@ -763,6 +763,7 @@ class Site(unittest.TestCase):
         self.assertEqual(enviar('/api/mensagem', b'x' * 20001), 413)
         self.assertEqual(enviar('/api/nada', b'{}'), 404)
         self.assertEqual(enviar('/api/avisos/gravar', json.dumps({'endereco': 'https://mau.pt/x'}).encode()), 400)
+        self.assertGreater(json.loads(self.pedir('/api/versao')[2])['versao'], 1.7e9)
         cab = self.pedir('/vendor/maplibre-gl.js', **{'Accept-Encoding': 'gzip'})[1]
         self.assertEqual((cab['Content-Encoding'], cab['X-Content-Type-Options']), ('gzip', 'nosniff'))
         self.assertIn('604800', cab['Cache-Control'])
