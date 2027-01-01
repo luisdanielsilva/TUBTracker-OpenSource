@@ -48,3 +48,5 @@ If you run your own copy, please keep the limits in `servidor.py`: TUB's feeds a
 ## Licence
 
 The code is under the MIT licence (`LICENSE`). It does not cover TUB's data, the map data, or the libraries and fonts in `public/vendor/`, which keep their own licences.
+
+`deploy/enviar_github.sh` pushes new commits once a day from cron. It stops if they contain a key or any text listed in `dados/privado.txt` (one per line, never in git).
