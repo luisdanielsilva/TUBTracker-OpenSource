@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS pendentes(id INTEGER PRIMARY KEY, sub INTEGER, hora I
 '''
 
     def __init__(self, pasta, site, enviar=None):
-        self.caminho = os.path.join(pasta, 'avisos.db')
+        self.caminho, self.dono = os.path.join(pasta, 'avisos.db'), os.path.join(pasta, 'dono.json')
         self.chave = Chave(os.path.join(pasta, 'vapid.pem'), site)
         self.enviar = enviar or self._enviar
         self.idos = set()                                # telemóveis que desapareceram durante esta volta
@@ -165,6 +165,29 @@ CREATE TABLE IF NOT EXISTS pendentes(id INTEGER PRIMARY KEY, sub INTEGER, hora I
         t = ('Notifications are working', "This is how we'll tell you when your bus is close.") if x[1] == 'en' else \
             ('Os avisos estão a funcionar', 'É assim que te dizemos quando o teu autocarro está perto.')
         return {'enviado': self._mandar(x[0], endereco, {'titulo': t[0], 'texto': t[1], 'etiqueta': 'teste', 'url': 'avisos.html'})}
+
+    # --- quem gere o site: recebe um aviso por cada mensagem do formulário
+
+    def escolher_dono(self):
+        """Marca como dono o telemóvel que usou a app há menos tempo. Só se faz no servidor, nunca pelo site."""
+        with self._bd() as bd:
+            x = bd.execute('SELECT endereco, mexida FROM subscricoes ORDER BY mexida DESC LIMIT 1').fetchone()
+        if not x:
+            return None
+        with open(os.open(self.dono, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as f:
+            json.dump({'endereco': x[0]}, f)
+        return x[1]
+
+    def avisar_dono(self, titulo, texto):
+        """True se foi entregue; None se não há dono ou se esse telemóvel já não tem os avisos ligados."""
+        try:
+            with open(self.dono) as f:
+                endereco = json.load(f)['endereco']
+        except (OSError, ValueError, KeyError):
+            return None
+        with self._bd() as bd:
+            x = bd.execute('SELECT id FROM subscricoes WHERE endereco = ?', (endereco,)).fetchone()
+        return self._mandar(x[0], endereco, {'titulo': titulo, 'texto': texto, 'etiqueta': 'mensagem', 'url': './'}) if x else None
 
     # --- vigia
 

@@ -86,6 +86,20 @@ class Avisos(Base):
         self.assertEqual(self.a.pendentes(E1)['avisos'], [])
         self.assertEqual(os.stat(self.a.caminho).st_mode & 0o77, 0)
 
+    def test_dono(self):
+        self.assertIsNone(self.a.escolher_dono())
+        self.assertIsNone(self.a.avisar_dono('x', 'y'))
+        self.gravar()
+        self.gravar(endereco=E2)
+        with self.a._bd() as bd, bd:
+            bd.execute('UPDATE subscricoes SET mexida = mexida - 100 WHERE endereco = ?', (E1,))
+        self.assertTrue(self.a.escolher_dono())
+        self.assertTrue(self.a.avisar_dono('Mensagem nova', 'Olá'))
+        self.assertEqual((self.enviados, self.a.pendentes(E1)['avisos'], self.a.pendentes(E2)['avisos'][0]['texto']), ([E2], [], 'Olá'))
+        self.assertEqual(os.stat(self.a.dono).st_mode & 0o77, 0)
+        self.a.apagar(E2)
+        self.assertIsNone(self.a.avisar_dono('x', 'y'))                          # desligou os avisos
+
     def test_recusas(self):
         for e in ('http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://push.apple.com.mau.pt/x', 'https://fcm.googleapis.com:8080/x', 'https://a@fcm.googleapis.com/x', None, 5):
             with self.assertRaises(ValueError, msg=e):

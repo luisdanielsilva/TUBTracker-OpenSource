@@ -6,7 +6,7 @@ Live 3D map of Braga's city buses: https://tub.singleuseapps.com
 
 - `servidor.py`: backend, Python standard library only. Reads TUB's timetable and live feeds, serves the API and `public/`.
 - `public/`: plain HTML, CSS and JavaScript, with MapLibre and the fonts saved in `vendor/` with their licences.
-- `copiar_registo.py`: weekly backup of the tracking database.
+- `copiar_registo.py`: weekly backup of the tracking database, notifications, messages and the notification key.
 - `deploy/`: systemd service and Caddy block. `BUILD.md`: the original specification.
 - `dados/`: created at runtime and not in git. `registo.db` in it can't be rebuilt.
 
@@ -32,7 +32,7 @@ The app shell (`public/casca.js`) puts the bar, the menu, the position and the n
 - **Notifications:** `comunicar.py` uses Web Push without a payload; the phone fetches the text. It needs the `openssl` command. The signing key is created in `dados/vapid.pem`: losing it means everyone has to turn notifications on again. The server never receives a position, only the nearest stop's number.
 - **Detours:** `Desvios` in `servidor.py` compares the last 5 days of GPS with the planned streets. Stops that buses stopped serving are marked on the pages, send no notifications, and their false passing times stay out of the averages. A stop clears itself once buses are seen there again.
 - **Events** (`/eventos`): `Eventos` records, for each trip, every time a bus leaves its planned street or stands still mid-route for longer than usual (table `eventos` in `registo.db`).
-- **Messages:** `python3 servidor.py --mensagens` lists what people sent through the form. They hold personal data and stay in `dados/mensagens.db`.
+- **Messages:** `python3 servidor.py --mensagens` lists what people sent through the form. They hold personal data and stay in `dados/mensagens.db`. To get a notification for each one, turn notifications on in the app, then run `python3 servidor.py --avisar-me`: it picks the phone that used the app last.
 - `public/locais.json`: TUB's ticket offices and agents, copied from tub.pt on 1 January 2027.
 
 The page `/instalar` explains how to add the site to a phone's home screen. `deploy/icones.py` redraws the PNG icons from `public/icone.svg`.

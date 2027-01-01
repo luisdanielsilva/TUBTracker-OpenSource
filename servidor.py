@@ -2592,7 +2592,10 @@ class App:
     def receber(self, caminho, q, quem):
         """Os pedidos que gravam alguma coisa (POST)."""
         if caminho == 'mensagem':
-            return self.mensagens.receber(q, quem)
+            r = self.mensagens.receber(q, quem)
+            if not q.get('site'):                        # os robôs não incomodam ninguém
+                threading.Thread(target=self._avisar_dono, args=(q,), daemon=True).start()
+            return r
         if caminho == 'avisos/gravar':
             return self.avisos.gravar(q, self._tudo()[0])
         if caminho == 'avisos/mostrado':                 # o telemóvel diz se conseguiu mostrar o aviso
@@ -2603,6 +2606,15 @@ class App:
         if caminho in ('avisos/apagar', 'avisos/pendentes', 'avisos/experimentar'):
             return getattr(self.avisos, caminho[7:])(self.avisos.endereco(q.get('endereco')))
         return None
+
+    def _avisar_dono(self, q):
+        tipo = {'sugestao': 'sugestão', 'informacao': 'pedido de informação', 'problema': 'problema'}.get(q.get('tipo'), 'outro assunto')
+        texto = ' '.join(str(q.get('mensagem') or '').split())
+        try:
+            entregue = self.avisos.avisar_dono(f'Mensagem nova: {tipo}', texto[:140] + ('…' if len(texto) > 140 else ''))
+            registar('mensagens: chegou uma;', {True: 'telemóvel avisado', False: 'o aviso falhou', None: 'sem telemóvel para avisar'}[entregue])
+        except Exception:
+            registar('mensagens:', traceback.format_exc())
 
     def api_horarios(self, i, q):
         """Todas as viagens de uma linha num dia, com a hora prevista em cada paragem."""
@@ -3009,6 +3021,11 @@ if __name__ == '__main__':
         for i, hora, tipo, nome, email, texto in Mensagens(DADOS).listar():
             print(f'#{i}  {dt.datetime.fromtimestamp(hora, LISBOA):%Y-%m-%d %H:%M}  {tipo}  {nome or "(sem nome)"}  {email or "(sem email)"}\n{texto}\n')
         sys.exit(0)
+    if '--avisar-me' in sys.argv:
+        quando = Avisos(DADOS, SITE).escolher_dono()
+        print('Nenhum telemóvel tem os avisos ligados. Liga-os na app e repete.' if quando is None else
+              f'As mensagens do formulário passam a avisar o telemóvel que usou a app às {dt.datetime.fromtimestamp(quando, LISBOA):%H:%M de %d/%m}.')
+        sys.exit(quando is None)
     for nome in (*RELATORIOS, '--transito', '--qualidade'):
         if nome in sys.argv:
             sys.exit(relatorio(nome, sys.argv[1:]))
