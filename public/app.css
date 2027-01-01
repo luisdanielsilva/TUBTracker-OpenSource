@@ -1,0 +1,20 @@
+/* páginas da app: linhas, perto de mim, avisos, apoio e informações */
+.pagina .estreita { max-width:720px; } .cimo:has(+ .estreita) { max-width:720px; }
+#mapa-sitios { position:relative; height:min(56vh, 460px); border-radius:14px; overflow:hidden; background:#eceff3; margin:12px 0; } #mapa-sitios .maplibregl-ctrl-attrib { color:#1f2c47; }
+.erro { color:var(--erro); font-weight:600; }
+.pagina .lista .item em b { color:var(--texto); }
+.coroa { flex:none; display:inline-block; min-width:30px; padding:1px 8px; border-radius:20px; color:#fff; background:#55627a; font-weight:600; font-size:14px; text-align:center; } .coroa.c1 { background:#0b5394; } .coroa.c2 { background:#d00a16; }
+.coroas { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:15px; }
+.tarifas li { --cor:#55627a; } .tarifas li.c1 { --cor:#0b5394; } .tarifas li.c2 { --cor:#d00a16; }
+.pagina .tarifas li::before { background:var(--cor); } .pagina .tarifas .ponto { border-color:var(--cor); background:var(--cartao); }
+.pagina .tarifas .muda { margin:6px 8px 6px 46px; padding:8px 12px; border-radius:10px; border:2px solid var(--cor); font-weight:600; font-size:15px; } .pagina .tarifas li.muda::before { left:-28px; top:-8px; bottom:-8px; }
+.tarifas .passou { opacity:.55; }
+.horario-grelha { display:grid; grid-template-columns:44px 1fr; gap:4px 10px; font-variant-numeric:tabular-nums; } .horario-grelha > b { font:700 20px/36px var(--cond); text-align:right; color:var(--suave); }
+.horario-grelha div { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--linha); padding-bottom:4px; } .horario-grelha button { min-width:42px; height:36px; border-radius:8px; font-weight:600; } .horario-grelha button:hover { background:var(--toque); }
+.horario-grelha button[aria-pressed=true] { background:var(--vermelho); color:#fff; } .horario-grelha .ja { color:var(--suave); font-weight:400; }
+.tipos { margin-top:14px; } .tipos .botao { display:flex; align-items:center; gap:8px; } .tipos .botao[aria-pressed=true] { background:var(--toque); color:var(--texto); border-color:var(--azul); } .tipos .botao[aria-pressed=false] { opacity:.6; }
+.bola { flex:none; width:14px; height:14px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1px var(--linha); } .bola.paragem { background:#0b5394; } .bola.posto { background:#d00a16; } .bola.agente { background:#fff; border-color:#d00a16; }
+.contactos { list-style:none; margin:10px 0; padding:0; } .contactos li { padding:10px 0; border-bottom:1px solid var(--linha); display:grid; gap:2px; } .contactos li:last-child { border:0; } .contactos span { font-weight:600; } .contactos a { color:var(--azul); font-size:17px; overflow-wrap:anywhere; padding:4px 0; justify-self:start; } .contactos small { color:var(--suave); font-size:14px; }
+#s-form { display:grid; gap:12px; margin-top:12px; } #s-form label { display:grid; gap:4px; font-size:15px; font-weight:600; } #s-form input, #s-form select, #s-form textarea { font:inherit; font-size:16px; font-weight:400; padding:10px; border:1.5px solid var(--linha); border-radius:10px; background:var(--toque); color:var(--texto); width:100%; } #s-form .principal { justify-self:start; }
+.pagina .escondido { position:absolute; left:-9999px; }
+fieldset { border:1.5px solid var(--linha); border-radius:12px; margin:0 0 14px; padding:8px 12px; display:flex; flex-wrap:wrap; gap:4px 18px; } fieldset label, .interruptor { display:flex; align-items:center; gap:10px; min-height:44px; } fieldset input, .interruptor input { width:22px; height:22px; flex:none; accent-color:var(--vermelho); } .interruptor { font-weight:600; }

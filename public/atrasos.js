@@ -39,7 +39,7 @@ function grafico(alvo, titulo, dados, tipo, tocar, escolhida, semPontuais) {
       : dados.length < 40 ? `<circle class="marca ${cor(d.media)}" pointer-events="none" cx="${x(i)}" cy="${y(v)}" r="4.5"/>` : '';
   });
   f.innerHTML = `<figcaption>${esc(titulo)}</figcaption><p class="legenda"><span class="perde">Atrasado</span><span class="ganha">Adiantado</span></p><svg viewBox="0 0 ${L} ${A}" role="group" aria-label="${esc(titulo)}">${s}</svg>
-    <details${aberta ? ' open' : ''}><summary>Ver em tabela</summary>${tabela(['', 'Atraso médio', ...(semPontuais ? [] : ['À hora']), 'Passagens'], dados.map(d => [esc(d.nome), sinal(d.media), ...(semPontuais ? [] : [pct(d.pontuais)]), d.n.toLocaleString('pt-PT')]))}</details>`;
+    <details${aberta ? ' open' : ''}><summary>Ver em tabela</summary>${tabela(['', 'Atraso médio', ...(semPontuais ? [] : ['À hora']), 'Passagens'], dados.map(d => [esc(d.nome), sinal(d.media), ...(semPontuais ? [] : [pct(d.pontuais)]), d.n.toLocaleString(Idioma.local)]))}</details>`;
   f.querySelectorAll('.alvo').forEach(e => {
     const d = dados[e.dataset.i], ver = ev => dica(ev, `${esc(d.nome)}: ${falado(d.media)} em média, ${passagens(d.n)}` + (d.n < POUCO ? ' (poucas, ainda pouco seguro)' : ''));
     e.addEventListener('pointermove', ver); e.addEventListener('focus', ver);
@@ -74,13 +74,13 @@ function mostrarMedia() {
   const quem = linha ? `os autocarros da linha <b>${esc(linha)}</b>` : 'os autocarros', onde = paragem ? `Na paragem <b>${esc(nomeParagem(paragem))}</b>` : '', quando = hora === '' ? '' : `das ${+hora}h às ${(+hora + 1) % 24}h`;
   const inicio = [onde, quando].filter(Boolean).join(', '), frase = inicio ? `${inicio}, ${quem}` : quem, m = c?.media, qual = paragem ? '' : ' para essa paragem';
   const dif = Math.abs(m) < 30 ? `<b>à hora prevista</b>${qual}` : `<b>${pintar(m, `${min1(m)} min ${m > 0 ? 'depois' : 'antes'}`)}</b> da hora prevista${qual}`;
-  const contas = c?.n === 1 ? 'Só há uma passagem registada.' : `Das ${c?.n.toLocaleString('pt-PT')} passagens ${paragem ? 'registadas' : 'por paragens'}, ${pct(c?.pontuais ?? null)} foram à hora (até 2 min de diferença).`;
+  const contas = c?.n === 1 ? 'Só há uma passagem registada.' : `Das ${c?.n.toLocaleString(Idioma.local)} passagens ${paragem ? 'registadas' : 'por paragens'}, ${pct(c?.pontuais ?? null)} foram à hora (até 2 min de diferença).`;
   $('#m-frase').innerHTML = c?.n ? `${maiuscula(frase)} passam${paragem ? '' : ' em cada paragem'}, em média, ${dif}. ${contas}${c.n > 1 && c.n < POUCO ? ' Ainda são poucas para ter certeza.' : ''}`
     : 'Ainda não há passagens registadas para esta escolha.';
   grafico('#g-horas', 'Atraso médio por hora do dia (minutos)', comHoras(media.horas), 'barras', d => { $('#m-hora').value = +$('#m-hora').value === d.id && $('#m-hora').value !== '' ? '' : d.id; verMedia(); }, hora === '' ? null : +hora);
   grafico('#g-dias', 'Atraso médio por dia (minutos)', media.dias.map(d => ({...d, rotulo:data(d.id), nome:data(d.id, {weekday:'short', day:'numeric', month:'short'})})), 'linha', d => abrirDia(d.id));
   $('#m-linhas').innerHTML = paragem && !linha && media.linhas.length > 1 ? '<h3>Linhas nesta paragem</h3>' + tabela(['Linha', 'Atraso médio', 'À hora', 'Passagens'],
-    media.linhas.sort((a, b) => b.n - a.n).map(l => [`<button type="button" data-linha="${esc(l.id)}">${esc(l.id)}</button>`, sinal(l.media), pct(l.pontuais), l.n.toLocaleString('pt-PT')])) : '';
+    media.linhas.sort((a, b) => b.n - a.n).map(l => [`<button type="button" data-linha="${esc(l.id)}">${esc(l.id)}</button>`, sinal(l.media), pct(l.pontuais), l.n.toLocaleString(Idioma.local)])) : '';
 }
 
 /* ----------------------------------------- onde se perde e se ganha tempo */
@@ -143,7 +143,7 @@ function mostrarQualidade() {
 function mostrarDia() {
   const k = dias.findIndex(d => d.dia === diaAtual), g = dadosDia.geral;
   $('#d-antes').disabled = k < 1 && !dias.some(d => d.dia < diaAtual); $('#d-depois').disabled = !dias.some(d => d.dia > diaAtual);
-  $('#d-resumo').innerHTML = g.n ? [[sinal(g.media), 'atraso médio'], [pct(g.pontuais), 'das passagens à hora'], [g.viagens.toLocaleString('pt-PT'), 'viagens'], [g.n.toLocaleString('pt-PT'), 'passagens em paragens']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')
+  $('#d-resumo').innerHTML = g.n ? [[sinal(g.media), 'atraso médio'], [pct(g.pontuais), 'das passagens à hora'], [g.viagens.toLocaleString(Idioma.local), 'viagens'], [g.n.toLocaleString(Idioma.local), 'passagens em paragens']].map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')
     : '<p class="nota">Não há registos neste dia.</p>';
   grafico('#g-dia', `Atraso médio por hora, ${data(diaAtual, {weekday:'long', day:'numeric', month:'long'})} (minutos)`, comHoras(dadosDia.horas), 'barras');
   $('#d-tipo').hidden = !dadosDia.trocado; $('#d-tipo').textContent = horarioTrocado(dadosDia);

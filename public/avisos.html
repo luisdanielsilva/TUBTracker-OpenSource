@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Avisos · Autocarros de Braga</title>
+<meta name="description" content="Recebe um aviso quando o teu autocarro está a chegar. Site não oficial.">
+<script src="idioma.js"></script>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#d00a16">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="pagina">
+<script src="casca.js"></script>
+<header class="cimo">
+  <h1>Avisos</h1>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main class="estreita">
+  <section>
+    <p id="a-estado" class="frase" role="status"></p>
+    <p id="a-ajuda" class="nota" hidden></p>
+    <div class="separadores"><button id="a-ligar" type="button" class="principal">Ligar os avisos</button><button id="a-testar" type="button" class="botao" hidden>Enviar um aviso de teste</button><button id="a-desligar" type="button" class="botao" hidden>Desligar</button></div>
+  </section>
+  <section aria-labelledby="a-t1">
+    <h2 id="a-t1">Perto de mim</h2>
+    <label class="interruptor"><input id="a-perto" type="checkbox" role="switch"><span>Avisar-me dos autocarros que estão a chegar à paragem mais próxima</span></label>
+    <p id="a-perto-nota" class="nota">Avisamos 3 minutos antes. No centro passam muitas linhas, por isso podes receber muitos avisos.</p>
+    <p class="nota"><b>Como funciona a posição:</b> os telemóveis não deixam um site saber onde estás com a app fechada. Contamos com a última paragem que vimos, durante uma hora. Para a atualizar, abre a app.</p>
+  </section>
+  <section aria-labelledby="a-t2">
+    <h2 id="a-t2">Os teus autocarros</h2>
+    <ul id="a-regras" class="lista"></ul>
+    <form id="a-nova">
+      <h3>Novo aviso</h3>
+      <div class="filtros">
+        <label class="largo">Linha<select id="n-linha"><option value="">Qualquer linha</option></select></label>
+        <label class="largo">Paragem<input id="n-paragem" list="n-lista" required autocomplete="off" placeholder="Nome ou número da paragem"><datalist id="n-lista"></datalist></label>
+      </div>
+      <div class="filtros">
+        <label>Das<input id="n-de" type="time" value="08:00" required></label>
+        <label>Às<input id="n-ate" type="time" value="09:00" required></label>
+        <label>Avisar<select id="n-antes"><option value="2">2 min antes</option><option value="5" selected>5 min antes</option><option value="10">10 min antes</option><option value="15">15 min antes</option><option value="20">20 min antes</option></select></label>
+      </div>
+      <fieldset><legend>Dias</legend>
+        <label><input type="checkbox" name="dia" value="util" checked> Dias úteis</label>
+        <label><input type="checkbox" name="dia" value="sabado"> Sábados</label>
+        <label><input type="checkbox" name="dia" value="domingo"> Domingos e feriados</label>
+      </fieldset>
+      <button type="submit" class="principal">Guardar este aviso</button>
+      <p id="n-erro" class="erro" role="alert" hidden></p>
+    </form>
+  </section>
+  <section class="texto"><h2>Bom saber</h2><ul>
+    <li>Usamos a previsão da TUB. Quando o autocarro não tem GPS, avisamos pelo horário e dizemos isso.</li>
+    <li>O aviso pode demorar até um minuto a chegar. Não saias de casa em cima da hora.</li>
+    <li>No servidor ficam só os teus avisos e o endereço que o teu telemóvel dá para os receber. Ao desligares, apagamos tudo.</li>
+  </ul></section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="comum.js"></script>
+<script src="avisos.js"></script>
+</body>
+</html>

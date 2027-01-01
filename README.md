@@ -26,6 +26,13 @@ Reports (add a date and/or `--csv`):
     python3 servidor.py --paragens               # average time at each stop
     python3 servidor.py --transito               # bus speed by hour on the streets listed in TROCOS
 
+The app shell (`public/casca.js`) puts the bar, the menu, the position and the notifications on every page. Pages: `/rotas` (routes, fare zones, timetables), `/perto` (stops, ticket offices, agents), `/avisos` (notifications), `/apoio` (contacts and form), `/informacoes` (TUB's published contacts).
+
+- **Languages:** the pages are written in Portuguese. `public/idioma.js` swaps the texts for the English ones in `public/en.js`. New text needs an entry there.
+- **Notifications:** `comunicar.py` uses Web Push without a payload; the phone fetches the text. It needs the `openssl` command. The signing key is created in `dados/vapid.pem`: losing it means everyone has to turn notifications on again. The server never receives a position, only the nearest stop's number.
+- **Messages:** `python3 servidor.py --mensagens` lists what people sent through the form. They hold personal data and stay in `dados/mensagens.db`.
+- `public/locais.json`: TUB's ticket offices and agents, copied from tub.pt on 1 January 2027.
+
 The page `/instalar` explains how to add the site to a phone's home screen. `deploy/icones.py` redraws the PNG icons from `public/icone.svg`.
 
 The chart button on the map opens `/estatisticas`: a summary of the last full day, with tabs for the ranking, the delays and the slow sections.

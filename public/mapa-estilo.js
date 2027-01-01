@@ -9,7 +9,7 @@ function fonteMapa() {
 const CORES = {
   claro: {fundo:'#eceff3', urbano:'#e6eaef', verde:'#d3e3cf', mata:'#c5d9c1', agua:'#a9c9e2', rua:'#ffffff', borda:'#d3d9e2', grande:'#ffffff', caminho:'#dde2e9',
     ferro:'#bcc4d0', predio:'#dfe3ea', predioAlto:'#cfd6e1', texto:'#4a5770', halo:'#f5f7fa', lugar:'#1f2c47', malha:'#8ea6cf',
-    leito:'#ffffff', percurso:'#2459b8', paragem:'#ffffff', aro:'#2459b8', luz:.38},
+    leito:'#ffffff', percurso:'#0b5394', paragem:'#ffffff', aro:'#0b5394', luz:.38},
   escuro: {fundo:'#121926', urbano:'#151d2c', verde:'#16291f', mata:'#152419', agua:'#0b2138', rua:'#2a3448', borda:'#0e1420', grande:'#36425a', caminho:'#222b3c',
     ferro:'#39445a', predio:'#263147', predioAlto:'#33405a', texto:'#94a3bf', halo:'#121926', lugar:'#d5deee', malha:'#3f5b8f',
     leito:'#0b111c', percurso:'#6d9dff', paragem:'#121926', aro:'#8db6ff', luz:.25}
@@ -76,7 +76,7 @@ function camadasNossas(escuro) {
     {id:'rota', type:'line', source:'rota', layout:redondo, paint:{'line-color':c.percurso, 'line-width':z(11, 3, 14, 5, 17, 10, 20, 30)}},
     {id:'paragens', type:'circle', source:'paragens', minzoom:15, paint:{'circle-radius':z(15, 3, 18, 7), 'circle-color':c.paragem, 'circle-stroke-color':c.aro, 'circle-stroke-width':z(15, 1.5, 18, 2.5)}},
     {id:'paragens-rota', type:'circle', source:'paragens-rota', paint:{'circle-radius':z(11, 2, 14, 4, 18, 8), 'circle-color':c.paragem, 'circle-stroke-color':c.percurso, 'circle-stroke-width':z(11, 1, 14, 2, 18, 3)}},
-    {id:'escolhida', type:'circle', source:'escolhida', paint:{'circle-radius':10, 'circle-color':'#ffb21a', 'circle-stroke-color':'#14213a', 'circle-stroke-width':4}},
+    {id:'escolhida', type:'circle', source:'escolhida', paint:{'circle-radius':10, 'circle-color':'#d00a16', 'circle-stroke-color':'#ffffff', 'circle-stroke-width':4}},
     {id:'gps', type:'circle', source:'gps', paint:{'circle-radius':5, 'circle-color':c.leito, 'circle-stroke-color':c.lugar, 'circle-stroke-width':2}},
     {id:'eu', type:'circle', source:'eu', paint:{'circle-radius':8, 'circle-color':'#1c6fe8', 'circle-stroke-color':'#ffffff', 'circle-stroke-width':3}},
     nomes('nomes-paragens', 'paragens', 16.4), nomes('nomes-rota', 'paragens-rota', 14.6), nomes('nome-escolhida', 'escolhida', 10)
@@ -105,9 +105,26 @@ function estiloFilme() {
   s.layers = s.layers.filter(l => l.id !== 'predios');
   s.layers.push(
     {id:'autocarros', type:'circle', source:'autocarros', layout:{'circle-sort-key':['get', 'c']}, paint:{'circle-color':cor, 'circle-radius':['interpolate', ['linear'], ['zoom'], 11, 4.5, 14, 8, 17, 14],
-      'circle-stroke-color':['case', ['get', 'eleito'], '#ffb21a', '#14213a'], 'circle-stroke-width':['case', ['get', 'eleito'], 4, 1.2]}},
+      'circle-stroke-color':['case', ['get', 'eleito'], '#0b5394', '#14213a'], 'circle-stroke-width':['case', ['get', 'eleito'], 4, 1.2]}},
     {id:'numeros', type:'symbol', source:'autocarros', minzoom:13, layout:{'text-field':['get', 'linha'], 'text-font':['Noto Sans Bold'], 'text-size':12, 'text-anchor':'left', 'text-offset':[.9, 0], 'text-optional':true},
       paint:{'text-color':'#14213a', 'text-halo-color':'#ffffff', 'text-halo-width':1.8}});
   return s;
 }
-if (typeof module !== 'undefined') module.exports = {estiloMapa, camadasNossas, estiloPlano, estiloFilme};
+/* Mapa plano de uma linha, com a cor da coroa tarifária, ou com os sítios perto da pessoa. */
+const COR_COROA = ['match', ['get', 'coroa'], '1', '#0b5394', '2', '#d00a16', '#55627a'];
+function estiloSitios() {
+  const s = estiloMapa(false), vazio = {type:'geojson', data:{type:'FeatureCollection', features:[]}}, redondo = {'line-cap':'round', 'line-join':'round'};
+  for (const f of ['percurso', 'sitios', 'eu']) s.sources[f] = vazio;
+  s.layers = s.layers.filter(l => l.id !== 'predios');
+  s.layers.push(
+    {id:'percurso-borda', type:'line', source:'percurso', layout:redondo, paint:{'line-color':'#ffffff', 'line-width':['interpolate', ['linear'], ['zoom'], 11, 6, 16, 13]}},
+    {id:'percurso', type:'line', source:'percurso', layout:redondo, paint:{'line-color':COR_COROA, 'line-width':['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 8]}},
+    {id:'sitios', type:'circle', source:'sitios', layout:{'circle-sort-key':['get', 'ordem']}, paint:{'circle-radius':['interpolate', ['linear'], ['zoom'], 11, ['case', ['get', 'grande'], 7, 2.5], 15, ['case', ['get', 'grande'], 9, 6]],
+      'circle-color':['match', ['get', 'tipo'], 'posto', '#d00a16', 'agente', '#ffffff', 'paragem', '#0b5394', '#ffffff'],
+      'circle-stroke-color':['match', ['get', 'tipo'], 'posto', '#ffffff', 'agente', '#d00a16', 'paragem', '#ffffff', COR_COROA], 'circle-stroke-width':['interpolate', ['linear'], ['zoom'], 11, 1.2, 15, 2.5]}},
+    {id:'sitios-nomes', type:'symbol', source:'sitios', minzoom:14.2, layout:{'text-field':['get', 'nome'], 'text-font':['Noto Sans Bold'], 'text-size':12, 'text-anchor':'left', 'text-offset':[.9, 0], 'text-max-width':11, 'text-optional':true},
+      paint:{'text-color':'#14213a', 'text-halo-color':'#ffffff', 'text-halo-width':1.8}},
+    {id:'eu', type:'circle', source:'eu', paint:{'circle-radius':8, 'circle-color':'#1c6fe8', 'circle-stroke-color':'#ffffff', 'circle-stroke-width':3}});
+  return s;
+}
+if (typeof module !== 'undefined') module.exports = {estiloMapa, camadasNossas, estiloPlano, estiloFilme, estiloSitios};

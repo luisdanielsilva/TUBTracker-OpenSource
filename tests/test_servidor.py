@@ -739,6 +739,30 @@ class Site(unittest.TestCase):
             codigo, cab, png = self.pedir('/' + i['src'])
             self.assertEqual((codigo, cab['Content-Type'], png[:4]), (200, 'image/png', b'\x89PNG'))
             self.assertEqual('x'.join(str(int.from_bytes(png[k:k + 4], 'big')) for k in (16, 20)), i['sizes'])
+        x = json.loads(self.pedir('/api/horarios/2?dia=2026-12-30')[2])
+        self.assertEqual((x['dia'], x['tipo'], [len(y['viagens']) > 0 for y in x['sentidos']]), ('2026-12-30', 'dia útil', [True] * len(x['sentidos'])))
+        y = x['sentidos'][0]
+        self.assertTrue(all(len(h_) == len(y['padroes'][k]) for _, k, _, h_ in y['viagens']))
+        self.assertEqual(set(json.loads(self.pedir('/api/hoje')[2])['linhas']), {'2', '10'})
+        for c in ('/api/horarios/9', '/api/horarios/2?dia=ontem', '/api/avisos/x', '/comunicar.py', '/api/mensagem'):
+            self.assertEqual(self.pedir(c)[0], 404, c)
+        def enviar(c, corpo, **cab):
+            r = urllib.request.Request(f'http://127.0.0.1:{self.srv.server_port}{c}', data=corpo, method='POST', headers={'Content-Type': 'application/json', **cab})
+            try:
+                with urllib.request.urlopen(r, timeout=10) as z:
+                    return z.status
+            except urllib.error.HTTPError as e:
+                e.close()
+                return e.code
+        bom = json.dumps({'tipo': 'outro', 'mensagem': 'Olá a todos'}).encode()
+        eu = f'http://127.0.0.1:{self.srv.server_port}'
+        self.assertEqual(enviar('/api/mensagem', bom, Origin=eu), 200)
+        self.assertEqual(enviar('/api/mensagem', bom, Origin='https://mau.pt'), 403)
+        self.assertEqual(enviar('/api/mensagem', bom, **{'Content-Type': 'text/plain'}), 403)
+        self.assertEqual(enviar('/api/mensagem', b'[1]'), 400)
+        self.assertEqual(enviar('/api/mensagem', b'x' * 20001), 413)
+        self.assertEqual(enviar('/api/nada', b'{}'), 404)
+        self.assertEqual(enviar('/api/avisos/gravar', json.dumps({'endereco': 'https://mau.pt/x'}).encode()), 400)
         cab = self.pedir('/vendor/maplibre-gl.js', **{'Accept-Encoding': 'gzip'})[1]
         self.assertEqual((cab['Content-Encoding'], cab['X-Content-Type-Options']), ('gzip', 'nosniff'))
         self.assertIn('604800', cab['Cache-Control'])

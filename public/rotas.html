@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Linhas · Autocarros de Braga</title>
+<meta name="description" content="Todas as linhas de autocarro de Braga, com paragens, coroas, horários e percurso. Site não oficial.">
+<script src="idioma.js"></script>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#d00a16">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="pagina">
+<script src="casca.js"></script>
+<header class="cimo">
+  <h1>Linhas</h1>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <div id="lista-linhas">
+    <section>
+      <div class="filtros"><label class="largo">Procurar<input id="q" type="search" placeholder="Número, nome ou paragem" autocomplete="off"></label></div>
+      <div class="separadores" role="group" aria-label="Que linhas mostrar">
+        <button type="button" class="botao" data-filtro="todas" aria-pressed="true">Todas</button>
+        <button type="button" class="botao" data-filtro="agora" aria-pressed="false">A circular agora</button>
+        <button type="button" class="botao" data-filtro="hoje" aria-pressed="false">Com viagens hoje</button>
+      </div>
+      <p id="conta" class="nota" role="status">A carregar…</p>
+      <ul id="linhas" class="lista linhas"></ul>
+    </section>
+  </div>
+  <div id="uma-linha" hidden>
+    <section>
+      <a class="volta" href="rotas.html">Todas as linhas</a>
+      <div class="topo"><span id="l-num" class="num g"></span><div><h2 id="l-nome" translate="no"></h2><p id="l-sub"></p></div></div>
+      <p class="ligacoes"><a id="l-vivo" href="./">Ver os autocarros ao vivo</a> · <a id="l-avisar" href="avisos.html">Avisar-me desta linha</a></p>
+      <div id="l-sentidos" class="sentidos"></div>
+      <div class="filtros"><label>Dia<input id="l-dia" type="date"></label><div class="separadores"><button type="button" class="botao" data-dia="0">Hoje</button><button type="button" class="botao" data-dia="1">Amanhã</button></div></div>
+      <p id="l-tipo" class="nota"></p>
+    </section>
+    <section aria-labelledby="t-mapa"><h2 id="t-mapa">Percurso</h2><div id="mapa-sitios"></div><div id="l-legenda" class="coroas"></div></section>
+    <section aria-labelledby="t-par">
+      <h2 id="t-par">Paragens e horas previstas</h2>
+      <div class="filtros"><button type="button" class="botao" id="v-antes" aria-label="Partida anterior">‹</button><label class="largo">Partida<select id="l-partida"></select></label><button type="button" class="botao" id="v-depois" aria-label="Partida seguinte">›</button></div>
+      <p id="l-tarifa" class="nota"></p>
+      <ol id="l-paragens" class="percurso tarifas"></ol>
+    </section>
+    <section aria-labelledby="t-hor"><h2 id="t-hor">Horário nos dois sentidos</h2><p class="nota">Horas de partida da primeira paragem. Toca numa hora para veres essa viagem paragem a paragem.</p><div id="l-horario" class="graficos"></div></section>
+  </div>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="mapa/local.js"></script>
+<script src="mapa-estilo.js"></script>
+<script src="comum.js"></script>
+<script src="sitios.js"></script>
+<script src="rotas.js"></script>
+</body>
+</html>

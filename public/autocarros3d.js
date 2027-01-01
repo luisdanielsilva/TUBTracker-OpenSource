@@ -25,13 +25,13 @@ function modeloAutocarro() {
     quad(P(x1, y1, z0), P(x0, y1, z0), P(x0, y1, z1), P(x1, y1, z1), k, br); quad(P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1), k, br);
     quad(P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), k, br);
   };
-  const AMB = '#ffb21a', TINTA = '#14213a', VIDRO = '#26365a';
+  const VERM = '#d00a16', BRANCO = '#f7f9fc', AZUL = '#0b5394', TINTA = '#14213a', VIDRO = '#26365a';
   prisma(1.2, -5.8, 5.8, .22, .5, '#1a2234', .3);                          // chassis
-  prisma(1.27, -6, 6, .45, 1.35, AMB, .32);                                // carroçaria
+  prisma(1.27, -6, 6, .45, 1.17, VERM, .32); prisma(1.27, -6, 6, 1.17, 1.35, AZUL, .32);                                // carroçaria
   prisma(1.23, -5.95, 5.97, 1.35, 2.5, VIDRO, .32, .03, .55);              // vidros
-  for (const y of [-4.6, -2.9, -1.2, .5, 2.2, 3.9]) caixa(-1.25, 1.25, y - .09, y + .09, 1.35, 2.5, AMB);
-  caixa(-1.25, 1.25, -5.68, -5.2, 1.35, 2.5, AMB); caixa(-.95, .95, -6, -5.6, 1.35, 2.5, AMB);                            // painel traseiro
-  prisma(1.27, -6, 6, 2.5, 2.86, AMB, .32, .14);                           // tejadilho
+  for (const y of [-4.6, -2.9, -1.2, .5, 2.2, 3.9]) caixa(-1.25, 1.25, y - .09, y + .09, 1.35, 2.5, BRANCO);
+  caixa(-1.25, 1.25, -5.68, -5.2, 1.35, 2.5, BRANCO); caixa(-.95, .95, -6, -5.6, 1.35, 2.5, VERM);                            // painel traseiro
+  prisma(1.27, -6, 6, 2.5, 2.86, BRANCO, .32, .14);                           // tejadilho
   caixa(-.85, .85, -3.9, -1.3, 2.86, 3.14, '#f4f6fa');                     // ar condicionado
   caixa(-.6, .6, .6, 1.8, 2.86, 2.95, '#dfe5ee'); caixa(-.6, .6, 3, 4.2, 2.86, 2.95, '#dfe5ee');
   caixa(-.85, .85, 5.9, 6.03, 2.34, 2.72, TINTA); caixa(-.7, .7, 6.03, 6.05, 2.43, 2.63, '#ffd27a', 1);   // letreiro

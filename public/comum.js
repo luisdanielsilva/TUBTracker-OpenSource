@@ -23,12 +23,12 @@ const falado = s => Math.abs(s) < 30 ? 'à hora certa' : pintar(s, simples(s));
 const simples = s => Math.abs(s) < 30 ? 'à hora certa' : `${min1(s)} min ${s > 0 ? 'atrasado' : 'adiantado'}`;
 const maiuscula = t => t[0].toUpperCase() + t.slice(1);
 const pct = x => x === null ? '–' : Math.round(x * 100) + '%';
-const HORA = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'});
+const HORA = new Intl.DateTimeFormat(Idioma.local, {hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'});
 const relogio = s => HORA.format(new Date(s * 1000));
-const data = (d, o = {day:'numeric', month:'short'}) => new Intl.DateTimeFormat('pt-PT', {...o, timeZone:'UTC'}).format(new Date(d + 'T12:00:00Z'));
+const data = (d, o = {day:'numeric', month:'short'}) => new Intl.DateTimeFormat(Idioma.local, {...o, timeZone:'UTC'}).format(new Date(d + 'T12:00:00Z'));
 const nomeParagem = id => paragens.get(id) || 'Paragem ' + id;
-const passagens = n => `${n.toLocaleString('pt-PT')} ${n === 1 ? 'passagem' : 'passagens'}`;
-const milhares = n => n.toLocaleString('pt-PT');
+const passagens = n => `${n.toLocaleString(Idioma.local)} ${n === 1 ? 'passagem' : 'passagens'}`;
+const milhares = n => n.toLocaleString(Idioma.local);
 /* De madrugada, o dia que começa ainda está quase vazio: serve o anterior. */
 const diaCheio = dias => (dias.findLast(d => d.n >= 1000) || dias[dias.length - 1])?.dia;
 const diaLocal = s => new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Lisbon'}).format(new Date(s * 1000));

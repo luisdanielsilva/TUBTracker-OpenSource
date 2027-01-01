@@ -1,0 +1,532 @@
+{
+ "fonte": "tub.pt, 1 de janeiro de 2027",
+ "postos": [
+  {
+   "nome": "Balcão Único",
+   "morada": "Convento do Pópulo, Praça Conde de Agrolongo",
+   "horas": [
+    "Dias úteis: 09:00 às 17:30"
+   ],
+   "lat": 41.552292,
+   "lon": -8.428386
+  },
+  {
+   "nome": "Largo dos Penedos",
+   "morada": "Praça Alexandre Herculano",
+   "horas": [
+    "Dias úteis: 09:30 às 13:00 e 15:00 às 18:30"
+   ],
+   "lat": 41.554058,
+   "lon": -8.423549
+  },
+  {
+   "nome": "Rechicho",
+   "morada": "Rua do Raio, Largo João Penha",
+   "horas": [
+    "Dias úteis: 09:00 às 19:00",
+    "Sábados: 09:00 às 12:30 e 14:30 às 18:00"
+   ],
+   "lat": 41.54931,
+   "lon": -8.421179
+  },
+  {
+   "nome": "Universidade do Minho",
+   "morada": "Espaço Recurso AAUM, Complexo Pedagógico 2",
+   "horas": [
+    "Dias úteis: 09:30 às 13:00 e 13:30 às 15:00"
+   ],
+   "lat": 41.559896,
+   "lon": -8.397533
+  },
+  {
+   "nome": "Estação CP",
+   "morada": "Largo da Estação",
+   "horas": [
+    "Dias úteis: 07:00 às 20:00"
+   ],
+   "lat": 41.548882,
+   "lon": -8.434057
+  },
+  {
+   "nome": "Loja da Mobilidade",
+   "morada": "Centro Coordenador de Transportes (Central de Camionagem)",
+   "horas": [
+    "Dias úteis: 08:30 às 18:00"
+   ],
+   "lat": 41.555946,
+   "lon": -8.425654
+  }
+ ],
+ "agentes": [
+  [
+   "Alma de Pensador I",
+   41.552127,
+   -8.423246
+  ],
+  [
+   "Alma de Pensador II",
+   41.55186,
+   -8.422186
+  ],
+  [
+   "Atrevomeàsorte",
+   41.549811,
+   -8.402725
+  ],
+  [
+   "BP Imaculada Braga",
+   41.545227,
+   -8.423682
+  ],
+  [
+   "BPLargo Soutinha",
+   41.54598,
+   -8.412753
+  ],
+  [
+   "Bragadis",
+   41.533731,
+   -8.447214
+  ],
+  [
+   "Bugatti Bar",
+   41.555254,
+   -8.434738
+  ],
+  [
+   "Café Braga",
+   41.525495,
+   -8.468174
+  ],
+  [
+   "Café Central",
+   41.50851,
+   -8.477158
+  ],
+  [
+   "Café Cruzinha",
+   41.566612,
+   -8.495537
+  ],
+  [
+   "Café Doce Praça",
+   41.553889,
+   -8.426688
+  ],
+  [
+   "Café Duarte",
+   41.559361,
+   -8.425034
+  ],
+  [
+   "Café Enguardas",
+   41.556881,
+   -8.410089
+  ],
+  [
+   "Café O Campino",
+   41.608641,
+   -8.42822
+  ],
+  [
+   "Café Remo",
+   41.509285,
+   -8.486043
+  ],
+  [
+   "Café Santa Cecília",
+   41.520018,
+   -8.475157
+  ],
+  [
+   "Café Selva",
+   41.586723,
+   -8.454222
+  ],
+  [
+   "Campião Braga",
+   41.55076,
+   -8.424276
+  ],
+  [
+   "Carlyne",
+   41.513622,
+   -8.45409
+  ],
+  [
+   "Casa Rocha",
+   41.632979,
+   -8.140004
+  ],
+  [
+   "Clip Dourado",
+   41.538806,
+   -8.43941
+  ],
+  [
+   "Coviran Adaúfe",
+   41.588682,
+   -8.387984
+  ],
+  [
+   "Dizeres d' Agora",
+   41.544196,
+   -8.418649
+  ],
+  [
+   "Feira dos Frescos",
+   41.581429,
+   -8.475244
+  ],
+  [
+   "Frescos da Navarra",
+   41.605156,
+   -8.382267
+  ],
+  [
+   "HB Papelaria, Lda.",
+   41.567742,
+   -8.399087
+  ],
+  [
+   "Junta de Freguesia Celeirós",
+   41.514462,
+   -8.455357
+  ],
+  [
+   "Kiosk",
+   41.54137,
+   -8.401352
+  ],
+  [
+   "Kiosku",
+   41.558372,
+   -8.407141
+  ],
+  [
+   "Kiosku II",
+   41.548482,
+   -8.421601
+  ],
+  [
+   "Kiosque dos Milhões",
+   41.560962,
+   -8.410857
+  ],
+  [
+   "Livraria Papelaria 1 Z",
+   41.526562,
+   -8.412351
+  ],
+  [
+   "Livraria Ponte dos Falcões",
+   41.541121,
+   -8.437764
+  ],
+  [
+   "Loja do Baixinho",
+   41.560948,
+   -8.406752
+  ],
+  [
+   "Loja do Fumador Braga 1",
+   41.55186,
+   -8.42219
+  ],
+  [
+   "Loja do Paço I",
+   41.550551,
+   -8.426241
+  ],
+  [
+   "Loja do Paço II",
+   41.550759,
+   -8.428394
+  ],
+  [
+   "Loja do Paço III",
+   41.549694,
+   -8.423965
+  ],
+  [
+   "Loja EDP Vila de Prado",
+   41.59806,
+   -8.464049
+  ],
+  [
+   "Loja Galp Gás Electricidade",
+   41.51491,
+   -8.457645
+  ],
+  [
+   "Meu Super Gualtar",
+   41.566319,
+   -8.386369
+  ],
+  [
+   "Minimercado Camélias",
+   41.538386,
+   -8.426112
+  ],
+  [
+   "Minimercado Minidoce",
+   41.551534,
+   -8.413235
+  ],
+  [
+   "Multiklip",
+   41.510242,
+   -8.452752
+  ],
+  [
+   "note! Braga Mdl",
+   41.561446,
+   -8.449243
+  ],
+  [
+   "note! Minho Center",
+   41.541121,
+   -8.401299
+  ],
+  [
+   "Novo Quiosque",
+   41.545942,
+   -8.433829
+  ],
+  [
+   "Novo Século",
+   41.53138,
+   -8.427896
+  ],
+  [
+   "PA TADIM",
+   41.507781,
+   -8.488683
+  ],
+  [
+   "Páginabstrata, Lda.",
+   41.572226,
+   -8.452655
+  ],
+  [
+   "Papelaria Infante",
+   41.495266,
+   -8.495731
+  ],
+  [
+   "Papelaria MEMVM",
+   41.552548,
+   -8.413781
+  ],
+  [
+   "Papelaria Nani",
+   41.548475,
+   -8.413909
+  ],
+  [
+   "Papelaria Tabacaria Brácara",
+   41.542317,
+   -8.410548
+  ],
+  [
+   "Papelaria Tabacaria Rúbrica",
+   41.535577,
+   -8.429963
+  ],
+  [
+   "Pastelaria Minhota",
+   41.481442,
+   -8.425757
+  ],
+  [
+   "Pastelaria Novo Doce 2",
+   41.585763,
+   -8.464372
+  ],
+  [
+   "Pastelaria Novo Século",
+   41.504013,
+   -8.435274
+  ],
+  [
+   "Pipa Livraria Papelaria, Lda.",
+   41.533703,
+   -8.495857
+  ],
+  [
+   "Posto BP Caldelas",
+   41.533386,
+   -8.50938
+  ],
+  [
+   "Posto BP Palmeira",
+   41.573679,
+   -8.42368
+  ],
+  [
+   "Posto BP São Vitor",
+   41.555276,
+   -8.407269
+  ],
+  [
+   "Posto Cepsa Braga Norte",
+   41.543202,
+   -8.440057
+  ],
+  [
+   "Posto Cepsa Caires",
+   41.548413,
+   -8.433781
+  ],
+  [
+   "Posto Cepsa Nascente",
+   41.543202,
+   -8.440057
+  ],
+  [
+   "Posto de Abastecimento Dume",
+   41.564644,
+   -8.420055
+  ],
+  [
+   "Posto Galp Celeirós",
+   41.512084,
+   -8.451638
+  ],
+  [
+   "Posto Galp João XXI",
+   41.551782,
+   -8.409461
+  ],
+  [
+   "Quiosque ARJP",
+   41.534863,
+   -8.44083
+  ],
+  [
+   "Quiosque Beatriz",
+   41.548432,
+   -8.411155
+  ],
+  [
+   "Quiosque Bracalândia",
+   41.554267,
+   -8.400318
+  ],
+  [
+   "Quiosque e Peras",
+   41.538067,
+   -8.433868
+  ],
+  [
+   "Quiosque Estrela da Sorte",
+   41.549157,
+   -8.421446
+  ],
+  [
+   "Quiosque Olga",
+   41.552147,
+   -8.42633
+  ],
+  [
+   "Quiosque Pópulo",
+   41.551892,
+   -8.428534
+  ],
+  [
+   "Quiosque Um",
+   41.558262,
+   -8.39815
+  ],
+  [
+   "Shell Gualtar",
+   41.568057,
+   -8.381465
+  ],
+  [
+   "Silabas Freneticas",
+   41.557312,
+   -8.44185
+  ],
+  [
+   "Silva Sérgius Garrafeira",
+   41.586149,
+   -8.465996
+  ],
+  [
+   "Sinal Mágico",
+   41.52631,
+   -8.448421
+  ],
+  [
+   "SOS Consultoria Braga (Loja Iberdrola)",
+   41.55565,
+   -8.424653
+  ],
+  [
+   "Supermercado Modesto",
+   41.553607,
+   -8.43318
+  ],
+  [
+   "Tabacaria Amorim",
+   41.554037,
+   -8.423504
+  ],
+  [
+   "Tabacaria Cafetaria Central",
+   41.555168,
+   -8.425451
+  ],
+  [
+   "Tabacaria Central",
+   41.57446,
+   -8.270606
+  ],
+  [
+   "TABACARIA DA LAPA",
+   41.55145,
+   -8.423406
+  ],
+  [
+   "Tabacaria do Fujacal",
+   41.544944,
+   -8.420547
+  ],
+  [
+   "Tabacaria Sortel",
+   41.546877,
+   -8.433674
+  ],
+  [
+   "Talho JR Martins",
+   41.526725,
+   -8.440316
+  ],
+  [
+   "Tfgest Gualtar",
+   41.561196,
+   -8.392166
+  ],
+  [
+   "Tio Rogério",
+   41.545218,
+   -8.418475
+  ],
+  [
+   "Top Leitura",
+   41.54904,
+   -8.434028
+  ],
+  [
+   "União das Freguesias Nogueiró e Tenões",
+   41.55117,
+   -8.387469
+  ],
+  [
+   "Petroliquido",
+   41.541267,
+   -8.425784
+  ]
+ ]
+}

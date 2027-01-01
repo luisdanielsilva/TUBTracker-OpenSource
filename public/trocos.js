@@ -109,7 +109,7 @@ const desenharZona = tentar(async modo => {
   largarLapis();
   if (!mapa?.getSource('zona')) { avisar('O mapa ainda não está pronto.'); return; }
   if (!window.terraDrawMaplibreGlAdapter) { await carregarFicheiro('vendor/terra-draw.js'); await carregarFicheiro('vendor/terra-draw-maplibre.js'); }
-  const T = window.terraDraw, cores = {fillColor:'#1c6fe8', fillOpacity:.12, outlineColor:'#1c6fe8', outlineWidth:3, closingPointColor:'#ffb21a', closingPointWidth:8, closingPointOutlineColor:'#14213a', closingPointOutlineWidth:2};
+  const T = window.terraDraw, cores = {fillColor:'#1c6fe8', fillOpacity:.12, outlineColor:'#1c6fe8', outlineWidth:3, closingPointColor:'#d00a16', closingPointWidth:8, closingPointOutlineColor:'#14213a', closingPointOutlineWidth:2};
   zona = null; verZona(); escolher(null);
   const d = new T.TerraDraw({adapter:new terraDrawMaplibreGlAdapter.TerraDrawMapLibreGLAdapter({map:mapa}),
     modes:[modo === 'rectangle' ? new T.TerraDrawRectangleMode({styles:cores}) : new T.TerraDrawPolygonMode({styles:cores, pointerDistance:30})]});

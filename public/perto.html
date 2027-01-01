@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Perto de mim · Autocarros de Braga</title>
+<meta name="description" content="Paragens, postos de venda e agentes TUB perto de ti, em Braga. Site não oficial.">
+<script src="idioma.js"></script>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#d00a16">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="pagina">
+<script src="casca.js"></script>
+<header class="cimo">
+  <h1>Perto de mim</h1>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main>
+  <section>
+    <p id="p-estado" class="frase" role="status">Usa a tua posição para veres o que está mais perto.</p>
+    <button id="p-usar" type="button" class="principal">Usar a minha posição</button>
+    <div class="separadores tipos" role="group" aria-label="O que mostrar">
+      <button type="button" class="botao" data-tipo="paragem" aria-pressed="true"><i class="bola paragem"></i>Paragens</button>
+      <button type="button" class="botao" data-tipo="posto" aria-pressed="true"><i class="bola posto"></i>Postos de venda TUB</button>
+      <button type="button" class="botao" data-tipo="agente" aria-pressed="true"><i class="bola agente"></i>Agentes TUB (Payshop)</button>
+    </div>
+    <div id="mapa-sitios"></div>
+  </section>
+  <section data-lista="paragem"><h2>Paragens</h2><ul id="p-paragem" class="lista"></ul></section>
+  <section data-lista="posto"><h2>Postos de venda TUB</h2><ul id="p-posto" class="lista"></ul><p class="nota">Aos domingos e feriados, confirma com a TUB se estão abertos.</p></section>
+  <section data-lista="agente"><h2>Agentes TUB (Payshop)</h2><ul id="p-agente" class="lista"></ul><p class="nota">O horário é o de cada loja.</p></section>
+  <p class="nota">Postos de venda e agentes: lista publicada em <a href="https://tub.pt/postosdevenda/" target="_blank" rel="noopener">tub.pt</a>, vista a 1 de janeiro de 2027. A tua posição não sai do teu telemóvel.</p>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="mapa/local.js"></script>
+<script src="mapa-estilo.js"></script>
+<script src="comum.js"></script>
+<script src="sitios.js"></script>
+<script src="perto.js"></script>
+</body>
+</html>

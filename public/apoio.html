@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Apoio · Autocarros de Braga</title>
+<meta name="description" content="Contactos da TUB e deste site, e formulário para sugestões e pedidos de informação. Site não oficial.">
+<script src="idioma.js"></script>
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone-180.png">
+<meta name="apple-mobile-web-app-title" content="Autocarros">
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#d00a16">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="atrasos.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="pagina">
+<script src="casca.js"></script>
+<header class="cimo">
+  <h1>Apoio</h1>
+  <p id="aviso" role="status" hidden></p>
+</header>
+<main class="estreita">
+  <section aria-labelledby="s-t1">
+    <h2 id="s-t1">Apoio ao cliente da TUB</h2>
+    <p>Para passes, bilhetes, reclamações ou perdidos e achados, fala diretamente com a TUB.</p>
+    <ul class="contactos">
+      <li><span>Telefone</span><a href="tel:+351253606890" translate="no">253 606 890</a><small>chamada para a rede fixa nacional</small></li>
+      <li><span>Apoio ao cliente</span><a href="mailto:apoiocliente@tub.pt" translate="no">apoiocliente@tub.pt</a><small>pedidos de informação, sugestões, reclamações e elogios</small></li>
+      <li><span>Perdidos e achados</span><a href="mailto:alugueres@tub.pt" translate="no">alugueres@tub.pt</a><small>gestão e apoio comercial</small></li>
+      <li><span>Geral</span><a href="mailto:geral@tub.pt" translate="no">geral@tub.pt</a></li>
+      <li><span>Morada</span><b translate="no">Rua Quinta de Santa Maria, 4700-244 Braga</b></li>
+    </ul>
+    <p class="ligacoes"><a href="informacoes.html">Todos os departamentos</a> · <a href="perto.html">Postos de venda perto de mim</a></p>
+  </section>
+  <section aria-labelledby="s-t2">
+    <h2 id="s-t2">Falar com quem faz este site</h2>
+    <p>Sugestões, erros ou perguntas sobre a app. <b>A mensagem vem para nós, não para a TUB.</b></p>
+    <form id="s-form">
+      <label>Assunto<select id="s-tipo"><option value="sugestao">Sugestão</option><option value="informacao">Pedido de informação</option><option value="problema">Algo não funciona</option><option value="outro">Outro assunto</option></select></label>
+      <label>Nome (opcional)<input id="s-nome" maxlength="100" autocomplete="name"></label>
+      <label>Email (só se quiseres resposta)<input id="s-email" type="email" maxlength="200" autocomplete="email"></label>
+      <label>Mensagem<textarea id="s-texto" rows="6" required minlength="5" maxlength="3000"></textarea></label>
+      <label class="escondido" aria-hidden="true">Site<input id="s-site" tabindex="-1" autocomplete="off"></label>
+      <p class="nota">Guardamos o que escreveres só para tratar do assunto e responder. Para o apagarmos, escreve-nos.</p>
+      <button type="submit" class="principal">Enviar mensagem</button>
+      <p id="s-resposta" class="frase" role="status" hidden></p>
+    </form>
+    <p class="ligacoes">Ou por email: <a href="mailto:singleuseapp@gmail.com" translate="no">singleuseapp@gmail.com</a></p>
+  </section>
+</main>
+<noscript><p>Esta página precisa de JavaScript.</p></noscript>
+<script src="comum.js"></script>
+<script src="apoio.js"></script>
+</body>
+</html>

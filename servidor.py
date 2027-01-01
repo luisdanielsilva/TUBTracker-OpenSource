@@ -4,6 +4,7 @@
 Só usa a biblioteca padrão do Python (3.9 ou mais recente).
     python3 servidor.py              arranca o site em http://127.0.0.1:8090
     python3 servidor.py --verificar  experimenta as três fontes de dados e sai
+    python3 servidor.py --mensagens  mostra as mensagens do formulário de apoio
     python3 servidor.py --quilometros | --viagens | --paragens | --transito [2026-12-31] [--csv]
         km e tempo de cada autocarro, cada viagem, tempo em cada paragem, ou velocidade nas ruas de TROCOS (precisa de REGISTO=1 no serviço)
 """
@@ -36,11 +37,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, quote, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
+from comunicar import Avisos, Mensagens
+
 AQUI = os.path.dirname(os.path.abspath(__file__))
 PUBLICO = os.path.join(AQUI, 'public')
 DADOS = os.path.abspath(os.environ.get('DADOS') or os.path.join(AQUI, 'dados'))
 HOST = os.environ.get('HOST') or '127.0.0.1'
 PORT = int(os.environ.get('PORT') or 8090)
+SITE = os.environ.get('SITE') or 'https://tub.singleuseapps.com'   # identifica o site nos serviços de avisos
 CONTACTO = (os.environ.get('CONTACTO') or '').strip()
 INTERVALO = max(30.0, float(os.environ.get('INTERVALO') or 30))   # a TUB pede moderação: nunca menos de 30 s
 REGISTO = os.environ.get('REGISTO') == '1'              # contar km o dia todo, mesmo sem visitas
@@ -321,14 +325,22 @@ class Horario:
                 with z.open(nomes[nome]) as f:
                     linhas = csv.reader(io.TextIOWrapper(f, 'utf-8-sig', newline=''), skipinitialspace=True)
                     cab = [c.strip() for c in next(linhas, [])]
-                    cab.append('direction_id')           # opcional: sem ela, fica vazia
+                    tem = len(cab)
+                    cab += ['direction_id', 'zone_id']   # opcionais: sem elas, ficam vazias
                     onde = [cab.index(c) for c in colunas]
-                    minimo = max(k for k in onde if k < len(cab) - 1) + 1
+                    minimo = max(k for k in onde if k < tem) + 1
                     for x in linhas:
                         if len(x) >= minimo:
                             yield [x[k].strip() if k < len(x) else '' for k in onde]
 
-            paragens = {i: (n, float(la), float(lo)) for i, n, la, lo in tabela('stops.txt', ('stop_id', 'stop_name', 'stop_lat', 'stop_lon'))}
+            paragens, self.coroas = {}, {}
+            for i, n, la, lo, z_ in tabela('stops.txt', ('stop_id', 'stop_name', 'stop_lat', 'stop_lon', 'zone_id')):
+                paragens[i], self.coroas[i] = (n, float(la), float(lo)), z_
+            self.precos = {}                             # {número de coroas: preço do bilhete a bordo}
+            for i, p in tabela('fare_attributes.txt', ('fare_id', 'price'), False):
+                m = re.match(r'(\d)_coroa', i)
+                if m:
+                    self.precos[m.group(1)] = float(p)
             linhas = {i: (c or l, l) for i, c, l in tabela('routes.txt', ('route_id', 'route_short_name', 'route_long_name'))}
             dias = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
             self.calendario = {x[0]: (tuple(d == '1' for d in x[1:8]), data_de(x[8]), data_de(x[9]))
@@ -2245,6 +2257,7 @@ class App:
         self.trinco, self.guardado = threading.Lock(), {}
         self.atrasos = Atrasos(os.path.join(self.dados, 'registo.db'))
         self.mapa = MapaFundo(os.path.join(self.dados, 'mapa.mbtiles'), obter)
+        self.avisos, self.mensagens = Avisos(self.dados, SITE), Mensagens(self.dados)
 
     # --- horário e percursos, em segundo plano
 
@@ -2331,7 +2344,81 @@ class App:
                 espera = 60
             time.sleep(espera)
 
+    def avisar(self):
+        """Uma volta dos avisos. Só pede previsões à TUB quando há alguém à espera de um autocarro."""
+        h, agora = self.horario, time.time()
+        if h is None:
+            return 0
+        minuto = lambda t: (lambda d: d.hour * 60 + d.minute)(dt.datetime.fromtimestamp(t, LISBOA))
+        tipo = {v: k for k, v in Atrasos.TIPOS.items()}[tipo_calendario(hoje_em(agora))]
+        ativos = self.avisos.ativos(minuto(agora), tipo)
+        if not ativos:
+            return 0
+        self.vivo.atualizar()
+        agora = time.time()
+        previsoes = self.vivo.previsoes_validas(agora)
+        return self.avisos.vigiar(h, ativos, lambda p: passagens(h, p, previsoes, int(agora)), agora, minuto)
+
+    def vigiar(self):
+        while True:
+            try:
+                if os.path.exists(self.avisos.caminho):
+                    self.avisar()
+            except Exception:
+                registar('avisos:', traceback.format_exc())
+            time.sleep(30)
+
     # --- respostas
+
+    def api_avisos(self, i, q):
+        return {'chave': self.avisos.chave.publica()} if i == 'chave' else None
+
+    def receber(self, caminho, q, quem):
+        """Os pedidos que gravam alguma coisa (POST)."""
+        if caminho == 'mensagem':
+            return self.mensagens.receber(q, quem)
+        if caminho == 'avisos/gravar':
+            return self.avisos.gravar(q, self._tudo()[0])
+        if caminho in ('avisos/apagar', 'avisos/pendentes', 'avisos/experimentar'):
+            return getattr(self.avisos, caminho[7:])(self.avisos.endereco(q.get('endereco')))
+        return None
+
+    def api_horarios(self, i, q):
+        """Todas as viagens de uma linha num dia, com a hora prevista em cada paragem."""
+        h, rotas, _ = self._tudo()
+        if i not in h.linhas:
+            return None
+        hoje = hoje_em(time.time())
+        try:
+            dia = dt.date.fromisoformat(q['dia']) if q.get('dia') else hoje
+        except ValueError:
+            return None
+        ativos, sentidos = h.ativos(dia), []
+        for d, modelo in principais(h.por_linha[i]).items():
+            padroes, viagens = {modelo.paragens: 0}, []
+            for v in sorted((v for v in h.por_linha[i] if v.direcao == d and v.servico in ativos), key=lambda v: (v.part[0], v.id)):
+                k = padroes.setdefault(v.paragens, len(padroes))
+                viagens.append([v.id, k, v.destino, [v.part[0] // 60] + [x // 60 for x in v.cheg[1:]]])
+            sentidos.append({'destino': modelo.destino, 'inicio': modelo.paragens[0], 'pedacos': _pedacos(h, rotas, modelo),
+                             'padroes': [list(p) for p in padroes], 'viagens': viagens})
+        sentidos.sort(key=lambda s: -len(s['viagens']))
+        usadas = {p for s in sentidos for x in s['padroes'] for p in x}
+        return {'linha': [i, *h.linhas[i]], 'dia': dia.isoformat(), 'hoje': hoje.isoformat(), 'tipo': tipo_dia(dia), 'valido_ate': h.valido_ate and h.valido_ate.isoformat(),
+                'coroas': {p: h.coroas.get(p, '') for p in usadas}, 'precos': h.precos, 'sentidos': sentidos}
+
+    def api_hoje(self):
+        """Por linha: coroas, quantas viagens tem hoje e quais as que estão na estrada a esta hora, pelo horário."""
+        h, agora = self._tudo()[0], time.time()
+        hoje, linhas = hoje_em(agora), {i: [0, 0] for i in h.linhas}
+        for delta in (-1, 0):
+            dia = hoje + dt.timedelta(delta)
+            base, ativos = inicio_dia(dia), h.ativos(dia)
+            for v in h.viagens.values():
+                if v.servico in ativos:
+                    linhas[v.linha][0] += delta == 0
+                    linhas[v.linha][1] += base + v.part[0] <= agora <= base + v.cheg[-1]
+        coroas = {i: sorted({h.coroas.get(p, '') for v in h.por_linha[i] for p in v.paragens} - {''}) for i in h.linhas}
+        return {'agora': int(agora), 'linhas': {i: {'viagens': n, 'agora': a, 'coroas': coroas[i]} for i, (n, a) in linhas.items()}, 'precos': h.precos}
 
     def _tudo(self):
         with self.trinco:
@@ -2460,6 +2547,19 @@ class App:
         return {'sentidos': saida, 'atraso_hoje': next((x for x in hoje['linhas'] if x['id'] == h.linhas[i][0]), None)}
 
 
+def _pedacos(h, rotas, v):
+    """O percurso partido onde muda a coroa: [[coroa, traçado]]."""
+    t, sitios = rotas.rota(v.padrao)
+    coroas, saida, a = [h.coroas.get(p, '') for p in v.paragens], [], 0
+    for k in range(1, len(coroas) + 1):
+        if k == len(coroas) or coroas[k] != coroas[a]:
+            pontos = t.corte(sitios[a], sitios[min(k, len(sitios) - 1)])
+            if len(pontos) > 1:
+                saida.append([coroas[a], codificar_metros(simplificar(pontos, .5))])
+            a = k
+    return saida
+
+
 def _tracado(rotas, v):
     t = rotas.rota(v.padrao)[0]
     return codificar_metros(simplificar(list(zip(t.xs, t.ys)), .5))
@@ -2500,14 +2600,48 @@ class Pedido(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
+    def do_POST(self):
+        """Só JSON pequeno e vindo das nossas páginas."""
+        try:
+            n = int(self.headers.get('Content-Length') or -1)
+            if not 0 <= n <= 20000:
+                self.close_connection = True
+                return self._json(413, {'erro': 'Pedido demasiado grande.'})
+            corpo, caminho = self.rfile.read(n), urlsplit(self.path).path
+            origem = self.headers.get('Origin')
+            if not caminho.startswith('/api/') or not self.headers.get('Content-Type', '').startswith('application/json') \
+                    or (origem and urlsplit(origem).netloc != self.headers.get('Host')):
+                return self._json(403, {'erro': 'Pedido recusado.'})
+            try:
+                q = json.loads(corpo)
+                if not isinstance(q, dict):
+                    raise ValueError('não é um objeto')
+                # O Caddy acrescenta o endereço real no fim; o que vier antes pode ser inventado.
+                r = self.app.receber(caminho[5:], q, (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[-1].strip())
+            except PermissionError:
+                return self._json(429, {'erro': 'Já recebemos várias mensagens. Tenta outra vez mais tarde.'})
+            except (ValueError, TypeError, AttributeError, KeyError):
+                return self._json(400, {'erro': 'Há dados em falta ou errados.'})
+            except SemHorario:
+                return self._json(503, {'erro': 'O horário da TUB ainda não está disponível. Está a ser carregado.'})
+            self._json(200, r) if r is not None else self._json(404, {'erro': 'Endereço desconhecido.'})
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        except Exception:
+            registar('erro em', repr(self.path[:200]), traceback.format_exc())
+            try:
+                self._json(500, {'erro': 'Erro interno do servidor.'})
+            except OSError:
+                self.close_connection = True
+
     def _api(self, caminho, parametros):
         nome, _, i = caminho.partition('/')
-        com_id = nome in ('paragem', 'viagem', 'linha', 'atrasos')
-        if nome not in ('estado', 'rede', 'veiculos', 'malha', 'paragem', 'viagem', 'linha', 'atrasos') or com_id != bool(i):
+        com_id = nome in ('paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos')
+        if nome not in ('estado', 'rede', 'veiculos', 'malha', 'hoje', 'paragem', 'viagem', 'linha', 'atrasos', 'horarios', 'avisos') or com_id != bool(i):
             return self._json(404, {'erro': 'Endereço desconhecido.'})
         try:
             funcao = getattr(self.app, 'api_' + nome)
-            r = funcao(i, parametros) if nome == 'atrasos' else funcao(i) if com_id else funcao()
+            r = funcao(i, parametros) if nome in ('atrasos', 'horarios', 'avisos') else funcao(i) if com_id else funcao()
         except SemHorario:
             motivo = self.app.erro_horario
             return self._json(503, {'erro': 'O horário da TUB ainda não está disponível' + (f': {motivo}.' if motivo else '. Está a ser carregado.')})
@@ -2536,7 +2670,7 @@ class Pedido(BaseHTTPRequestHandler):
         self._enviar(200, gzip.decompress(gz), 'application/x-protobuf', 'public, max-age=604800', gz)
 
     def _ficheiro(self, caminho):
-        if caminho in ('/estatisticas', '/ranking', '/atrasos', '/trocos', '/rever', '/instalar'):
+        if re.fullmatch(r'/[a-z]+', caminho) and os.path.isfile(os.path.join(PUBLICO, caminho[1:] + '.html')):
             caminho += '.html'
         real = os.path.realpath(os.path.join(PUBLICO, caminho.lstrip('/') or 'index.html')) if '\0' not in caminho else ''
         if not real.startswith(os.path.realpath(PUBLICO) + os.sep) or not os.path.isfile(real):
@@ -2588,6 +2722,7 @@ class Servidor(ThreadingHTTPServer):
 def servir():
     app = Pedido.app = App()
     threading.Thread(target=app.fundo, daemon=True).start()
+    threading.Thread(target=app.vigiar, daemon=True).start()
     if REGISTO:
         registar('registo de quilómetros ligado')
         threading.Thread(target=app.contar, daemon=True).start()
@@ -2637,6 +2772,10 @@ def verificar():
 if __name__ == '__main__':
     if '--verificar' in sys.argv:
         sys.exit(verificar())
+    if '--mensagens' in sys.argv:
+        for i, hora, tipo, nome, email, texto in Mensagens(DADOS).listar():
+            print(f'#{i}  {dt.datetime.fromtimestamp(hora, LISBOA):%Y-%m-%d %H:%M}  {tipo}  {nome or "(sem nome)"}  {email or "(sem email)"}\n{texto}\n')
+        sys.exit(0)
     for nome in (*RELATORIOS, '--transito', '--qualidade'):
         if nome in sys.argv:
             sys.exit(relatorio(nome, sys.argv[1:]))

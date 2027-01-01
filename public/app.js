@@ -16,6 +16,7 @@ let linhas = new Map(), paragens = new Map(), versao = null, desenho = null, des
 let carros = new Map(), feed = 0, aoVivo = false, primeira = false;
 let vista = {tipo:'inicio'}, dados = null, erroVista = '', sentido = 0, pedidoVista = 0;
 let favoritas = ler('paragens', []).filter?.(x => typeof x === 'string') || [], eu = null, erroEu = '';
+let proxima = null, proximaDados = null, proximaVista = -1e9;          // a paragem mais perto da pessoa
 let mapa = null, pronto = false, em3d = ler('modo', '3d') !== '2d';
 const agora = () => Date.now() / 1000 + desfasamento;
 
@@ -69,6 +70,7 @@ async function ciclo() {
       receber(r.veiculos);
       avisar(aoVivo ? '' : 'A TUB não está a enviar dados ao vivo neste momento. As horas mostradas são as do horário.');
       if (!primeira) { primeira = true; abrir(); } else await atualizarVista();
+      await verProxima();
     } catch (e) {
       if (!(e instanceof Falha)) console.error(e);
       avisar(e instanceof Falha ? e.message : 'Ocorreu um erro inesperado na página.');
@@ -282,7 +284,7 @@ const fontes = {malha:VAZIO, rota:VAZIO, paragens:VAZIO, 'paragens-rota':VAZIO, 
 function porFonte(nome, valor) { if (valor) fontes[nome] = valor; mapa?.getSource(nome)?.setData(fontes[nome]); }
 
 function margens() {
-  mapa.setPadding(pequeno.matches ? {left:0, top:0, right:0, bottom:Math.round(innerHeight * .44)} : {left:394, top:0, right:0, bottom:0});
+  mapa.setPadding(pequeno.matches ? {left:0, top:54, right:0, bottom:Math.round(innerHeight * .44)} : {left:394, top:54, right:0, bottom:0});
 }
 function camadas() {
   for (const [id, data] of Object.entries(fontes)) if (!mapa.getSource(id)) mapa.addSource(id, {type:'geojson', data});
@@ -472,7 +474,7 @@ function desenharSentido(enquadra) {
 
 /* --------------------------------------------------------------- textos */
 
-const HORA = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'});
+const HORA = new Intl.DateTimeFormat(Idioma.local, {hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'});
 const relogio = s => HORA.format(new Date(s * 1000));
 const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 const autocarros = n => plural(n, 'autocarro', 'autocarros');
@@ -497,16 +499,39 @@ function porLinha() { const n = new Map(); for (const c of carros.values()) n.se
 function vistaInicio() {
   const n = porLinha(), ativas = [...linhas.values()].filter(l => n.has(l.id)), paradas = [...linhas.values()].filter(l => !n.has(l.id));
   const fav = favoritas.map(i => paragens.get(i)).filter(Boolean);
-  let h = `<p class="circular${aoVivo && carros.size ? '' : ' parado'}"><b>${carros.size}</b> ${carros.size === 1 ? 'autocarro' : 'autocarros'} a circular</p>`;
+  let h = cartaoProxima() + `<p class="circular${aoVivo && carros.size ? '' : ' parado'}"><b>${carros.size}</b> ${carros.size === 1 ? 'autocarro' : 'autocarros'} a circular</p>`;
   h += '<h3>As tuas paragens</h3>' + (fav.length ? lista(fav.map(p => itemParagem(p))) : '<p class="nota">Abre uma paragem e toca em «Guardar» para a teres sempre aqui.</p>');
-  h += '<h3>Perto de ti</h3>';
   if (eu) {
-    const perto = [...paragens.values()].map(p => [Math.hypot((p.lon - eu.lon) * MX, (p.lat - eu.lat) * MY), p]).sort((a, b) => a[0] - b[0]).slice(0, 5);
+    h += '<h3>Perto de ti</h3>';
+    const perto = [...paragens.values()].map(p => [Math.hypot((p.lon - eu.lon) * MX, (p.lat - eu.lat) * MY), p]).sort((a, b) => a[0] - b[0]).slice(1, 6);
     h += perto[0]?.[0] > 20000 ? '<p class="nota">Estás longe de Braga: não há paragens por perto.</p>' : lista(perto.map(([d, p]) => itemParagem(p, distancia(d))));
-  } else h += `${erroEu ? `<p class="nota">${esc(erroEu)}</p>` : ''}<button type="button" class="botao" data-acao="perto" data-k="perto">Mostrar paragens perto de mim</button>`;
+    h += '<p class="nota"><a href="perto.html">Ver também postos de venda e agentes</a></p>';
+  }
   if (ativas.length) h += '<h3>Linhas com autocarros agora</h3>' + lista(ativas.map(l => itemLinha(l, n.get(l.id))));
   if (paradas.length) h += `<details data-k="paradas"><summary>Linhas sem autocarros agora (${paradas.length})</summary>${lista(paradas.map(l => itemLinha(l)))}</details>`;
   return h;
+}
+
+/* A paragem mais perto, sempre à vista no início: muda sozinha quando a pessoa anda. */
+function maisPerto() {
+  let melhor = null, d = 5000;
+  if (eu) for (const p of paragens.values()) { const x = p.destinos.length ? Math.hypot((p.lon - eu.lon) * MX, (p.lat - eu.lat) * MY) : Infinity; if (x < d) { d = x; melhor = p; } }
+  return melhor && {p:melhor, d};
+}
+async function verProxima() {
+  const m = maisPerto();
+  if (m?.p.id !== proxima) { proxima = m?.p.id || null; proximaDados = null; proximaVista = -1e9; }
+  if (!proxima || vista.tipo !== 'inicio' || performance.now() - proximaVista < 20000) return;
+  proximaVista = performance.now();
+  const id = proxima;
+  try { const r = await api('paragem/' + encodeURIComponent(id)); if (id === proxima) { proximaDados = r; mostrar(); } } catch { if (id === proxima) proximaVista = -1e9; }
+}
+function cartaoProxima() {
+  if (!eu) return `<section class="proxima"><h3>A paragem mais próxima de ti</h3>${erroEu ? `<p>${esc(erroEu)}</p>` : '<p>Usa a tua posição para veres logo os próximos autocarros.</p>'}<button type="button" class="botao" data-acao="perto" data-k="perto">Usar a minha posição</button></section>`;
+  const m = maisPerto();
+  if (!m) return '<section class="proxima"><h3>A paragem mais próxima de ti</h3><p>Estás longe de Braga: não há paragens por perto.</p></section>';
+  const ps = m.p.id === proxima && proximaDados ? proximaDados.passagens.filter(x => x.hora > agora() - 30).slice(0, 3) : null;
+  return `<section class="proxima"><h3>A paragem mais próxima de ti</h3><a class="item" ${ligacao('paragem', m.p.id)}><span><b translate="no">${esc(m.p.nome)}</b><small>${esc(m.p.destinos.length ? `para ${m.p.destinos.join(', ')}` : '')}</small></span><em>${distancia(m.d)}</em></a>${ps ? lista(ps.length ? ps.map(linhaChegada) : ['<li class="vazio">Não há autocarros nos próximos 90 minutos.</li>'], 'letreiro') : '<p>A ver os próximos autocarros…</p>'}</section>`;
 }
 
 function linhaChegada(p) {
@@ -523,7 +548,8 @@ function vistaParagem() {
   if (!p) return '<p class="nota">Esta paragem não existe no horário atual.</p>';
   const tem = favoritas.includes(p.id);
   let h = `<div class="topo"><div><h2>${esc(p.nome)}</h2><p>Paragem ${esc(p.id)}${p.destinos.length ? ' · para ' + esc(p.destinos.join(', ')) : ''}</p></div>
-    <button type="button" class="botao" data-acao="guardar" data-k="guardar" aria-pressed="${tem}">${tem ? 'Guardada' : 'Guardar'}</button></div>`;
+    <button type="button" class="botao" data-acao="guardar" data-k="guardar" aria-pressed="${tem}">${tem ? 'Guardada' : 'Guardar'}</button></div>
+    <p class="ligacoes"><a href="avisos.html?paragem=${esc(encodeURIComponent(p.id))}">Avisar-me nesta paragem</a></p>`;
   if (!dados) return h + `<p class="nota">${esc(erroVista || 'A ver os próximos autocarros…')}</p>`;
   const ps = dados.passagens.filter(x => x.hora > agora() - 30), hab = dados.habitual;
   if (hab) h += `<p class="estado">${hab.a_esta_hora ? 'A esta hora, os' : 'Os'} autocarros costumam passar aqui <b>${atrasoTexto(hab.atraso).replace('atrasado', 'atrasados').replace('adiantado', 'adiantados')}</b></p>`;
@@ -539,6 +565,7 @@ function vistaLinha() {
   const n = porLinha().get(l.id) || 0;
   let h = `<div class="topo">${num(l.id, ' g')}<div><h2>${esc(l.nome)}</h2></div></div>
     <p class="circular${n ? '' : ' parado'} estado">${n ? `${autocarros(n)} na estrada agora` : 'Sem autocarros na estrada agora'}</p>`;
+  h += `<p class="ligacoes"><a href="rotas.html?linha=${esc(encodeURIComponent(l.id))}">Horários e tarifas</a></p>`;
   if (!dados) return h + `<p class="nota">${esc(erroVista || 'A carregar o percurso…')}</p>`;
   const at = dados.atraso_hoje;
   if (at?.n >= 10) h += `<p class="nota">Hoje, em média: <b>${atrasoTexto(at.media).replace('atrasado', 'de atraso').replace('adiantado', 'de avanço')}</b></p>`;
@@ -604,7 +631,7 @@ function mostrar() {
   const c = vista.tipo === 'autocarro' && carros.get(vista.id), g = $('#ha-gps');
   if (c && g) g.textContent = estadoCarro(c);
   const t = {inicio:'', paragem:paragens.get(vista.id)?.nome, linha:linhas.get(vista.id) && 'Linha ' + linhas.get(vista.id).num, autocarro:c && 'Linha ' + linhas.get(c.d.linha)?.num}[vista.tipo];
-  document.title = (t ? t + ' · ' : '') + 'Onde anda o autocarro? Braga ao vivo';
+  document.title = (t ? t + ' · ' : '') + Idioma.t('Onde anda o autocarro? Braga ao vivo');
 }
 addEventListener('pointerdown', e => { dedo = $('#conteudo').contains(e.target); }, true);
 for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { setTimeout(() => { dedo = false; if (porMostrar) mostrar(); }, 60); }, true);
@@ -653,18 +680,22 @@ $('#pega').addEventListener('click', () => { if (!arrasto?.mexeu) folha(!$('#pai
 
 /* ---------------------------------------------------------------- barra */
 
+let irParaMim = false;
 function perto() {
-  const falhou = t => { erroEu = t; $('#caixa').value = ''; if (vista.tipo !== 'inicio') ir('inicio'); mostrar(); };
-  if (!navigator.geolocation || !isSecureContext) return falhou('O teu browser não permite saber a localização nesta página.');
-  navigator.geolocation.getCurrentPosition(p => {
-    eu = {lat:p.coords.latitude, lon:p.coords.longitude}; erroEu = '';
-    porFonte('eu', colecao([ponto(eu.lon, eu.lat)]));
-    if (vista.tipo !== 'inicio') ir('inicio');
-    $('#caixa').value = '';
-    if (eu.lat > 41.36 && eu.lat < 41.75 && eu.lon > -8.75 && eu.lon < -8.1) voar({center:[eu.lon, eu.lat], zoom:16.5});
-    mostrar();
-  }, e => falhou({1:'Não deste autorização para usar a localização. Podes mudar isso nas definições do browser.', 3:'A localização demorou demasiado. Tenta outra vez.'}[e.code] || 'Não foi possível saber onde estás.'),
-  {enableHighAccuracy:true, timeout:15000, maximumAge:30000});
+  irParaMim = true;
+  $('#caixa').value = '';
+  if (vista.tipo !== 'inicio') ir('inicio');
+  App.localizar();
+  if (App.posicao) mexeu(App.posicao);
+}
+/* Chega aqui sempre que a pessoa se mexe. A câmara só vai atrás quando se carregou no botão. */
+function mexeu(p) {
+  eu = p; erroEu = App.erroPosicao;
+  porFonte('eu', p ? colecao([ponto(p.lon, p.lat)]) : VAZIO);
+  if (p && irParaMim && App.emBraga(p)) voar({center:[p.lon, p.lat], zoom:16.5});
+  if (p) irParaMim = false;
+  if (!primeira) return;
+  mostrar(); verProxima();
 }
 function botao3d() { $('#b-3d').textContent = em3d ? '2D' : '3D'; }
 $('#b-perto').addEventListener('click', perto);
@@ -689,6 +720,7 @@ function segundo() {
 
 botao3d();
 criarMapa();
+App.aoMover(mexeu);
 segundo();
 setInterval(segundo, 1000);
 ciclo();

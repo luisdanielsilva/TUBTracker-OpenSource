@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Onde anda o autocarro? Braga ao vivo</title>
 <meta name="description" content="Vê os autocarros de Braga em tempo real num mapa 3D e quantos minutos faltam em cada paragem. Site não oficial.">
-<meta name="theme-color" content="#14213a">
+<meta name="theme-color" content="#d00a16">
+<script src="idioma.js"></script>
 <link rel="icon" href="icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icone-180.png">
 <meta name="apple-mobile-web-app-title" content="Autocarros">
@@ -15,6 +16,7 @@
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
+<script src="casca.js"></script>
 <div id="mapa" aria-label="Mapa dos autocarros"></div>
 <p id="sem-mapa" hidden></p>
 
@@ -22,7 +24,7 @@
   <button id="pega" type="button" aria-expanded="false" aria-label="Abrir ou fechar o painel"><span></span></button>
   <header>
     <h1>Onde anda o autocarro?</h1>
-    <p class="oficial">Site não oficial<span class="so-telemovel"> · <a href="instalar.html">Instalar no telemóvel</a></span></p>
+    <p class="oficial">Site não oficial</p>
     <form id="procura" role="search" autocomplete="off">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
       <input id="caixa" type="search" placeholder="Paragem ou linha" aria-label="Procurar paragem ou linha" enterkeyhint="search" autocapitalize="off" spellcheck="false">
@@ -50,13 +52,14 @@
     <li><b>As horas de chegada são previsões da TUB</b> e podem falhar. Quando ainda não há GPS, mostramos só o horário e dizemos isso.</li>
     <li>Os autocarros aparecem maiores do que são, para se verem bem.</li>
     <li><b>Este site é independente e não é oficial.</b> Não tem ligação à TUB nem à Câmara Municipal de Braga.</li>
-    <li>A tua localização nunca sai do teu dispositivo.</li>
+    <li>A tua localização nunca sai do teu dispositivo. Se ligares os avisos «Perto de mim», guardamos só o número da paragem mais próxima, no máximo durante uma hora.</li>
   </ul>
   <h3>Estatísticas</h3>
   <p><a href="estatisticas">Ver estatísticas dos atrasos</a>: resumo, ranking e troços mais lentos.</p>
   <div class="so-browser"><h3>Instalar no telemóvel</h3>
   <p><a href="instalar.html">Pôr o ícone no ecrã principal</a>, para abrir o site como uma app.</p></div>
   <h3>Contacto</h3>
+  <p><a href="apoio.html">Escrever-nos uma mensagem</a>.</p>
   <p>Dúvidas, erros ou sugestões sobre este site: <a href="mailto:singleuseapp@gmail.com">singleuseapp@gmail.com</a></p>
   <h3>Créditos</h3>
   <p>Horários e posições: Transportes Urbanos de Braga. Mapa: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, <a href="https://openmaptiles.org" target="_blank" rel="noopener">OpenMapTiles</a> e <a href="https://maplibre.org" target="_blank" rel="noopener">MapLibre</a>. Percursos corrigidos com <a href="https://project-osrm.org" target="_blank" rel="noopener">OSRM</a>.</p>
