@@ -180,9 +180,11 @@ function mover(c, dt, metade, salto) {
 
 const mpp = () => 78271.517 * Math.cos(41.55 * Math.PI / 180) / 2 ** mapa.getZoom();
 function escalaBase() { const z = mapa.getZoom(); return Math.max(1.15, (z < 13 ? 20 : z < 15 ? 26 : 36) * mpp() / 12); }
+const ehSeguido = c => !!App.seguir.dados && c.d.viagem === App.seguir.dados.v, oSeguido = () => [...carros.values()].find(ehSeguido);
 function importa(c) {
   if (vista.tipo === 'linha') return c.d.linha === vista.id;
   if (vista.tipo === 'autocarro') return c.id === vista.id;
+  if (vista.tipo === 'seguir') return ehSeguido(c);
   if (vista.tipo === 'paragem') return !dados?.passagens || dados.passagens.some(p => p.vivo && p.veiculo === c.id);
   return true;
 }
@@ -195,7 +197,7 @@ function quadro(t) {
   antes = t; sujo = false;
   const salto = passo > 2000 || calmo.matches, dt = Math.min(passo / 1000, 2), base = escalaBase(), nova = [];
   for (const c of carros.values()) {
-    const eleito = vista.tipo === 'autocarro' && c.id === vista.id;
+    const eleito = vista.tipo === 'autocarro' ? c.id === vista.id : vista.tipo === 'seguir' && ehSeguido(c);
     c.eleito = eleito; c.importa = importa(c);
     c.escala = base * (eleito ? 1.55 : c.importa ? 1 : .8);
     mover(c, dt, limitar(6 * c.escala, 6, 80), salto);
@@ -297,7 +299,7 @@ function camadas() {
 }
 function ajustarCamadas() {
   if (!pronto || !mapa.getLayer('malha')) return;
-  const foco = vista.tipo === 'linha' || vista.tipo === 'autocarro';
+  const foco = vista.tipo === 'linha' || vista.tipo === 'autocarro' || vista.tipo === 'seguir';
   mapa.setPaintProperty('malha', 'line-opacity', foco ? .12 : .55);
   for (const l of ['paragens', 'nomes-paragens']) mapa.setLayoutProperty(l, 'visibility', foco ? 'none' : 'visible');
   mapa.setLayoutProperty('predios', 'visibility', em3d ? 'visible' : 'none');
@@ -402,6 +404,7 @@ function seguir(dt, t) {
 
 const ir = (tipo, id) => { const h = tipo === 'inicio' ? '#' : `#${tipo}/${encodeURIComponent(id)}`; if (location.hash === h) abrir(); else location.hash = h; };
 function lerEndereco() {
+  if (location.hash === '#seguir') return {tipo:'seguir', id:'seguir'};
   const m = /^#(paragem|linha|autocarro)\/(.+)$/.exec(location.hash);
   if (!m) return {tipo:'inicio'};
   try { return {tipo:m[1], id:decodeURIComponent(m[2])}; } catch { return {tipo:'inicio'}; }
@@ -435,6 +438,7 @@ async function abrir(refazer) {
 async function atualizarVista(nova = false) {
   const {tipo, id} = vista, meu = ++pedidoVista;
   if (tipo === 'inicio' || (tipo === 'linha' && dados && !nova && dados.desenho === desenho)) return;
+  if (tipo === 'seguir') return verSeguido(nova, meu);
   const c = carros.get(id);
   if (tipo === 'autocarro' && !c) { mostrar(); return; }
   try {
@@ -461,6 +465,29 @@ async function atualizarVista(nova = false) {
   sujo = true;
   mostrar();
 }
+/* O autocarro seguido: percurso, a paragem da pessoa e a câmara com os dois. */
+let enquadrado = '';
+async function verSeguido(nova, meu) {
+  const S = App.seguir, g = S.dados;
+  if (nova) enquadrado = '';
+  if (g && (nova || !S.viagem)) await S.ver(true);
+  if (meu !== pedidoVista || vista.tipo !== 'seguir') return;
+  desenharSeguido(); sujo = true; mostrar();
+}
+function desenharSeguido() {
+  const S = App.seguir, g = S.dados;
+  dados = S.viagem && g ? {...S.viagem, viagem:g.v, desenho} : null;
+  if (!g || !dados) { for (const f of ['rota', 'paragens-rota', 'escolhida', 'gps']) porFonte(f, VAZIO); return; }
+  desenharRota(dados.tracado, dados.paragens.map(p => p.id));
+  const a = S.alvo(), p = a && paragens.get(a.p), c = oSeguido();
+  porFonte('escolhida', p ? colecao([ponto(p.lon, p.lat, {id:p.id, nome:p.nome})]) : VAZIO);
+  const chave = `${g.v} ${a?.p} ${!!c}`;                     // volta a enquadrar só quando muda o que há para ver
+  if (chave === enquadrado) return;
+  enquadrado = chave;
+  const ver = [p && [p.lon, p.lat], c && [c.x / MX, c.y / MY]].filter(Boolean);
+  enquadrar(ver.length ? ver : fontes.rota.features[0].geometry.coordinates, {pitch:42});
+}
+document.addEventListener('seguir', () => { if (primeira && vista.tipo === 'seguir') { desenharSeguido(); sujo = true; } mostrar(); });
 function desenharRota(codigo, ids) {
   porFonte('rota', colecao([linha(descodificar(codigo))]));
   porFonte('paragens-rota', colecao(ids.map(i => paragens.get(i)).filter(Boolean).map(p => ponto(p.lon, p.lat, {id:p.id, nome:p.nome}))));
@@ -531,7 +558,7 @@ function cartaoProxima() {
   const m = maisPerto();
   if (!m) return '<section class="proxima"><h3>A paragem mais próxima de ti</h3><p>Estás longe de Braga: não há paragens por perto.</p></section>';
   const ps = m.p.id === proxima && proximaDados ? proximaDados.passagens.filter(x => x.hora > agora() - 30).slice(0, 3) : null;
-  return `<section class="proxima"><h3>A paragem mais próxima de ti</h3><a class="item" ${ligacao('paragem', m.p.id)}><span><b translate="no">${esc(m.p.nome)}</b><small>${esc(m.p.destinos.length ? `para ${m.p.destinos.join(', ')}` : '')}</small></span><em>${distancia(m.d)}</em></a>${ps ? notaDesvio(proximaDados.desvio) + lista(ps.length ? ps.map(linhaChegada) : ['<li class="vazio">Não há autocarros nos próximos 90 minutos.</li>'], 'letreiro') : '<p>A ver os próximos autocarros…</p>'}</section>`;
+  return `<section class="proxima"><h3>A paragem mais próxima de ti</h3><a class="item" ${ligacao('paragem', m.p.id)}><span><b translate="no">${esc(m.p.nome)}</b><small>${esc(m.p.destinos.length ? `para ${m.p.destinos.join(', ')}` : '')}</small></span><em>${distancia(m.d)}</em></a>${ps ? notaDesvio(proximaDados.desvio) + lista(ps.length ? ps.map(x => linhaChegada(x, m.p.id)) : ['<li class="vazio">Não há autocarros nos próximos 90 minutos.</li>'], 'letreiro') : '<p>A ver os próximos autocarros…</p>'}</section>`;
 }
 
 /* Quando o GPS mostra que os autocarros deixaram de passar aqui (obras, ruas cortadas). */
@@ -540,7 +567,7 @@ function notaDesvio(d) {
   const l = d.linhas.map(esc).join(', '), perto = d.perto.map(([id, m, ls]) => `<a ${ligacao('paragem', id)}><span translate="no">${esc(paragens.get(id)?.nome || id)}</span></a> (${distancia(m)}, <span>${ls.length > 1 ? 'linhas' : 'linha'} ${ls.map(esc).join(', ')}</span>)`).join(', ');
   return `<div class="desvio" role="note"><b>${d.todas ? 'Os autocarros não estão a passar nesta paragem' : 'Há linhas que não estão a passar nesta paragem'}</b><p>${d.todas ? '' : `<span>${d.linhas.length > 1 ? 'linhas' : 'linha'} ${l}</span>. `}<span>Pelo GPS dos últimos dias, fazem um desvio a cerca de ${distancia(d.metros)} daqui. Confirma com a TUB.</span></p>${perto ? `<p><span>Onde ainda passam, aqui perto:</span> ${perto}</p>` : ''}</div>`;
 }
-function linhaChegada(p) {
+function linhaChegada(p, paragem) {
   const falta = p.hora - agora(), previsto = relogio(p.horario);
   let tempo, nota, classe = '';
   if (p.suprimida) { tempo = 'Não passa'; nota = `estava previsto às ${previsto}`; classe = ' nao'; }
@@ -548,7 +575,8 @@ function linhaChegada(p) {
   else if (!p.vivo) { tempo = relogio(p.hora); nota = 'só horário, ainda sem GPS' + (p.habitual ? `</small><small>${costuma(p.habitual)}` : ''); classe = ' horario'; }
   else { tempo = falta < 60 ? 'A chegar' : falta < 3600 ? `${Math.floor(falta / 60)} min` : relogio(p.hora); nota = `em tempo real, ${atrasoTexto(p.hora - p.horario)}`; }
   const carro = p.vivo && p.veiculo && carros.has(p.veiculo);
-  return `<li><a class="item${classe}" href="#${carro ? 'autocarro/' + esc(encodeURIComponent(p.veiculo)) : 'linha/' + esc(encodeURIComponent(p.linha))}" data-k="v-${esc(p.viagem)}-${p.horario}">${num(p.linha)}<span>${esc(p.destino)}<small>${nota}</small></span><span class="falta">${tempo}</span></a></li>`;
+  const seguir = p.suprimida || p.desvio ? '' : App.seguir.botao({v:p.viagem, l:p.linha, num:linhas.get(p.linha)?.num || '?', d:p.destino, p:paragem, nome:paragens.get(paragem)?.nome || paragem, h:p.horario});
+  return `<li${seguir ? ' class="com-botao"' : ''}><a class="item${classe}" href="#${carro ? 'autocarro/' + esc(encodeURIComponent(p.veiculo)) : 'linha/' + esc(encodeURIComponent(p.linha))}" data-k="v-${esc(p.viagem)}-${p.horario}">${num(p.linha)}<span>${esc(p.destino)}<small>${nota}</small></span><span class="falta">${tempo}</span></a>${seguir}</li>`;
 }
 function vistaParagem() {
   const p = paragens.get(vista.id);
@@ -561,7 +589,7 @@ function vistaParagem() {
   const ps = dados.passagens.filter(x => x.hora > agora() - 30), hab = dados.habitual;
   h += notaDesvio(dados.desvio);
   if (hab) h += `<p class="estado">${hab.a_esta_hora ? 'A esta hora, os' : 'Os'} autocarros costumam passar aqui <b>${atrasoTexto(hab.atraso).replace('atrasado', 'atrasados').replace('adiantado', 'adiantados')}</b></p>`;
-  h += lista(ps.length ? ps.map(linhaChegada) : [`<li class="vazio">${p.destinos.length ? 'Não há autocarros nos próximos 90 minutos.' : 'Aqui os autocarros só terminam a viagem. Ninguém entra nesta paragem.'}</li>`], 'letreiro');
+  h += lista(ps.length ? ps.map(x => linhaChegada(x, p.id)) : [`<li class="vazio">${p.destinos.length ? 'Não há autocarros nos próximos 90 minutos.' : 'Aqui os autocarros só terminam a viagem. Ninguém entra nesta paragem.'}</li>`], 'letreiro');
   if (!dados.ao_vivo) h += '<p class="nota">Os dados ao vivo da TUB não estão disponíveis. Estas horas são só as do horário.</p>';
   if (erroVista) h += `<p class="nota">${esc(erroVista)}</p>`;
   return h;
@@ -607,6 +635,27 @@ function vistaAutocarro() {
   return h;
 }
 
+function vistaSeguir() {
+  const S = App.seguir, g = S.dados;
+  if (!g) return '<h2>Seguir um autocarro</h2><p class="nota">Não estás a seguir nenhum autocarro. Abre uma paragem e toca em «Seguir» ao lado do autocarro que queres apanhar.</p><p class="ligacoes"><a href="proximo.html">Próximo autocarro</a></p>';
+  const [a, b, t] = S.textos(), s = S.situacao(), c = oSeguido(), n = S.seguinte, {hora, ...seg} = n || {};
+  let h = `<div class="topo">${num(g.l, ' g')}<div><h2>${esc(g.d)}</h2><p>${c ? `Autocarro ${esc(c.id)}` : 'Ainda não aparece no mapa'}</p></div></div>
+    <div class="seguido"><div><b>${a}</b><small>${b}</small></div>${t ? `<strong>${t}</strong>` : ''}</div>`;
+  if (n) h += `<p><button type="button" class="botao principal" data-seguir="${esc(JSON.stringify(seg))}">Seguir o das ${relogio(hora)}</button></p>`;
+  h += `<p class="botoes-seguir"><button type="button" class="botao" data-acao="entrei" data-k="entrei" aria-pressed="${!!g.dentro}">Já entrei</button>${c ? `<a class="botao" ${ligacao('autocarro', c.id)}>Ver de perto</a>` : ''}<button type="button" class="botao" data-seguir-parar>Deixar de seguir</button></p>`;
+  if (!dados?.paragens) return h + (S.perdida ? '' : '<p class="nota">A carregar as paragens…</p>');
+  if (s.k === undefined && s.estado !== 'escolher') return h;
+  const alvo = S.alvo(), mesmoDia = Math.abs(dados.paragens[s.k ?? 0].horario - (alvo?.h ?? dados.paragens[0].horario)) < 21600;
+  const ps = dados.paragens.map((p, k) => ({...p, k})).filter(p => !mesmoDia || !p.passou && (p.hora === null || p.hora > agora() - 30));
+  if (!ps.length) return h;
+  h += '<h3>Próximas paragens</h3>' + (g.dentro ? '<p class="nota">Toca em «Saio aqui» na paragem onde vais sair.</p>' : '');
+  return h + lista(ps.map(p => {
+    const falta = p.hora - agora(), meu = p.k === s.k;
+    const tempo = p.saltada ? 'Não passa' : !mesmoDia || p.hora === null ? relogio(p.horario) : falta < 60 ? 'A chegar' : falta < 3600 ? `${Math.floor(falta / 60)} min` : relogio(p.hora);
+    return `<li class="com-botao${meu ? ' minha' : ''}${p.saltada ? ' nao' : p.hora === null ? ' horario' : ''}"><a class="item" href="#paragem/${esc(encodeURIComponent(p.id))}"><span class="ponto"></span><span><span translate="no">${esc(paragens.get(p.id)?.nome || p.id)}</span>${meu ? `<small><b>${g.dentro ? 'Sais aqui' : 'A tua paragem'}</b></small>` : ''}</span><time>${tempo}</time></a>${g.dentro && !meu && !p.saltada ? `<button type="button" class="b-seguir" data-acao="saio" data-i="${p.k}">Saio aqui</button>` : ''}</li>`;
+  }), 'percurso');
+}
+
 function resultados(texto) {
   const ps = limpar(texto).split(/\s+/).filter(Boolean), q = ps.join(' '), serve = x => ps.every(p => x.chave.includes(p));
   const ls = [...linhas.values()].filter(serve).sort((a, b) => (limpar(b.num) === q) - (limpar(a.num) === q) || (limpar(b.num).startsWith(q)) - (limpar(a.num).startsWith(q)));
@@ -627,7 +676,7 @@ function mostrar() {
   porMostrar = false;
   const texto = $('#caixa').value, caixa = $('#conteudo');
   let h = texto.trim() ? resultados(texto) : (vista.tipo === 'inicio' ? '' : '<a class="volta" href="#" data-k="volta">Início</a>') +
-    {inicio:vistaInicio, paragem:vistaParagem, linha:vistaLinha, autocarro:vistaAutocarro}[vista.tipo]();
+    {inicio:vistaInicio, paragem:vistaParagem, linha:vistaLinha, autocarro:vistaAutocarro, seguir:vistaSeguir}[vista.tipo]();
   if (h !== ultimoHtml) {
     ultimoHtml = h;
     const foco = caixa.contains(document.activeElement) ? document.activeElement.closest('[data-k]')?.dataset.k : null;
@@ -653,6 +702,8 @@ $('#conteudo').addEventListener('click', e => {
     return;
   }
   if (b.dataset.acao === 'perto') perto();
+  if (b.dataset.acao === 'entrei') App.seguir.mudar({dentro:!App.seguir.dados?.dentro, fim:0});
+  if (b.dataset.acao === 'saio') { const p = dados?.paragens?.[+b.dataset.i]; if (p) App.seguir.mudar({sai:{p:p.id, nome:paragens.get(p.id)?.nome || p.id, h:p.horario}, fim:0}); }
   if (b.dataset.acao === 'guardar') {
     favoritas = favoritas.includes(vista.id) ? favoritas.filter(i => i !== vista.id) : [...favoritas, vista.id];
     guardar('paragens', favoritas);

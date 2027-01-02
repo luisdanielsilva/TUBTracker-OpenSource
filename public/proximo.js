@@ -4,6 +4,7 @@ let fixa = null, atual = null, dados = null, pronta = false, vez = 0;
 const hm = s => relogio(s).slice(0, 5), agora = () => dados.agora + (Date.now() - dados.em) / 1000;
 const falta = (x, g) => { const s = x.hora - agora(); return !x.vivo ? hm(x.hora) : s < 60 ? 'A chegar' : s < 3600 ? `${Math.floor(s / 60)}${g ? '' : ' min'}` : hm(x.hora); };
 const nota = x => x.desvio ? 'não tem passado nesta paragem' : x.suprimida ? 'Não passa' : x.vivo ? `<span class="vivo">em tempo real</span>` : 'só horário, ainda sem GPS';
+const seguir = x => App.seguir.botao({v:x.viagem, l:x.linha, num:Sitios.num.get(x.linha), d:x.destino, p:atual.id, nome:atual.nome, h:x.horario});
 const passa = x => x.hora > agora() - 30 && !x.desvio && !x.suprimida;
 function desenhar() {
   if (!pronta) return;
@@ -17,8 +18,8 @@ function desenhar() {
     if (dados.desvio) h += `<p class="erro">${dados.desvio.todas ? 'Os autocarros não estão a passar nesta paragem' : 'Há linhas que não estão a passar nesta paragem'}</p>`;
     if (a) {
       const s = a.hora - agora(), min = a.vivo && s >= 60 && s < 3600;
-      h += `<div class="grande"><div>${num(a)}<span>para ${esc(a.destino)}</span></div><strong>${falta(a, true)}${min ? ' <small>min</small>' : ''}</strong><p>${nota(a)}${a.vivo ? ` · <span>horário ${hm(a.horario)}</span>` : ''}</p></div>`;
-      if (l.length > 1) h += `<h3>A seguir</h3><ul class="lista">${l.slice(1, 9).map(x => `<li><div class="item">${num(x)}<span><span>para ${esc(x.destino)}</span><small>${nota(x)}</small></span><time>${falta(x)}</time></div></li>`).join('')}</ul>`;
+      h += `<div class="grande"><div>${num(a)}<span>para ${esc(a.destino)}</span></div><strong>${falta(a, true)}${min ? ' <small>min</small>' : ''}</strong><p>${nota(a)}${a.vivo ? ` · <span>horário ${hm(a.horario)}</span>` : ''}</p>${seguir(a)}</div>`;
+      if (l.length > 1) h += `<h3>A seguir</h3><ul class="lista">${l.slice(1, 9).map(x => `<li class="com-botao"><div class="item">${num(x)}<span><span>para ${esc(x.destino)}</span><small>${nota(x)}</small></span><time>${falta(x)}</time></div>${seguir(x)}</li>`).join('')}</ul>`;
     } else if (!dados.desvio?.todas) h += '<p class="frase">Não há autocarros nos próximos 90 minutos.</p>';
     if (!dados.ao_vivo) h += '<p class="nota">Os dados ao vivo da TUB não estão disponíveis. Estas horas são só as do horário.</p>';
   }

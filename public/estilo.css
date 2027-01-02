@@ -147,8 +147,8 @@ dialog p { margin:4px 0 18px; font-size:15px; }
 }
 
 @media (max-width:760px) {
-  #painel { left:0; right:0; top:auto; bottom:0; width:auto; height:44dvh; max-height:none; border-radius:18px 18px 0 0; transition:height .25s ease; }
-  #painel.aberto { height:calc(100dvh - var(--alto) - 10px); }
+  #painel { left:0; right:0; top:auto; bottom:var(--faixa); width:auto; height:calc(44dvh - var(--faixa)); max-height:none; border-radius:18px 18px 0 0; transition:height .25s ease; }
+  #painel.aberto { height:calc(100dvh - var(--alto) - 10px - var(--faixa)); }
   #painel h1, #painel .oficial { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   #pega { display:block; flex:none; width:100%; height:26px; touch-action:none; }
   #pega span { display:block; width:44px; height:5px; margin:0 auto; border-radius:3px; background:var(--suave); opacity:.55; }
@@ -200,3 +200,13 @@ dialog p { margin:4px 0 18px; font-size:15px; }
 #credito-mapa { display:none; }
 @media (max-width:760px) { #credito-mapa { display:block; position:fixed; left:10px; bottom:calc(44dvh + 3px); margin:0; z-index:1; font-size:10.5px; line-height:1.3; text-shadow:0 0 3px #fff, 0 0 3px #fff; } #credito-mapa a { color:#3d4a63; text-decoration:none; } }
 .atalhos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:2px 0 12px; } .atalhos a { display:grid; place-items:center; min-height:48px; padding:4px 8px; border-radius:12px; background:var(--marinho); color:#fff; font-weight:700; text-align:center; text-decoration:none; }
+
+/* seguir um autocarro: a faixa do fundo, em todas as páginas, e os botões «Seguir» */
+:root { --faixa:0px; } .com-seguir { --faixa:calc(66px + env(safe-area-inset-bottom)); } .pagina.com-seguir { padding-bottom:calc(var(--faixa) + 16px); }
+#app-seguir { position:fixed; inset:auto 0 0; z-index:5; min-height:66px; padding:0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left)); display:flex; align-items:center; gap:4px; background:var(--marinho); color:#fff; border-top:4px solid var(--vermelho); --tarde:#ffb4ac; --cedo:#7be3ac; } #app-seguir[hidden] { display:none; }
+#app-seguir a { flex:1; min-width:0; display:flex; align-items:center; gap:10px; padding:6px 8px; color:#fff; text-decoration:none; } #app-seguir a > span:nth-child(2) { flex:1; min-width:0; line-height:1.2; } #app-seguir b, #app-seguir small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } #app-seguir small { color:#cfdcf0; font-size:14px; }
+#app-seguir .num { background:#fff; color:#0b3f7f; } #app-seguir strong { flex:none; font:700 25px/1 var(--cond); white-space:nowrap; } #app-seguir .x { flex:none; width:44px; height:44px; display:grid; place-items:center; } #app-seguir .x svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; } #app-seguir :focus-visible { outline-color:#fff; outline-offset:-3px; }
+.b-seguir { flex:none; min-height:44px; padding:0 12px; border-radius:10px; border:1.5px solid currentColor; color:var(--azul); font-weight:600; font-size:15px; line-height:1.1; } .b-seguir[aria-pressed=true] { background:var(--vermelho); border-color:var(--vermelho); color:#fff; } .letreiro .b-seguir, #app-seguir .b-seguir { color:#fff; }
+.com-botao { display:flex; align-items:center; gap:4px; padding-right:4px; } .com-botao > .item { flex:1; min-width:0; } .com-botao .b-seguir { max-width:84px; padding:0 9px; } .letreiro .com-botao .falta { font-size:23px; } .grande .b-seguir { margin-top:12px; } .bus > .b-seguir { margin-top:10px; }
+.seguido { display:flex; align-items:center; gap:12px; padding:12px 14px; margin:12px 0; border-radius:14px; background:#0b3f7f; color:#fff; --tarde:#ffb4ac; --cedo:#7be3ac; } .seguido > div { flex:1; min-width:0; } .seguido b { display:block; font:700 22px/1.15 var(--cond); } .seguido small { display:block; color:#cfdcf0; font-size:15px; } .seguido strong { flex:none; font:700 34px/1 var(--cond); }
+.botoes-seguir { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; } .botoes-seguir a.botao { display:inline-flex; align-items:center; text-decoration:none; } .percurso .minha { background:var(--toque); border-radius:10px; } .percurso .minha small b { color:var(--vermelho); } @media (prefers-color-scheme:dark) { .percurso .minha small b { color:#ff8f88; } }

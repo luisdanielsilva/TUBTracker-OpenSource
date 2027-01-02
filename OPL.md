@@ -8,6 +8,8 @@
 | 4 | 2027-01-01 | **Desenhar uma zona no mapa** e ver lá a velocidade e os atrasos. | Feito em `/trocos` em 2027-01-01 |
 | 5 | 2027-01-01 | **Rever um dia em vídeo**: todos os autocarros a andar, com a cor do atraso. | Feito em `/rever` em 2027-01-01 |
 | 6 | 2027-01-01 | **Mapa de fundo guardado no nosso servidor**, para não depender do OpenFreeMap. | Feito em 2027-01-01 |
+| 7 | Seguir um autocarro: repetir todos os dias no mesmo horário ("Os meus autocarros"), com as regras dos Avisos. | Aberto: experimentar primeiro o "Seguir" |
+| 8 | Animação de um dia com rastos luminosos, com a cor do atraso (deck.gl, TripsLayer). | À espera de dias úteis normais |
 
 ## Notas
 
@@ -48,3 +50,13 @@ Ideia a estudar: ordenar pelo **atraso à chegada** (fim do percurso), ou compen
 ### 6. Mapa de fundo próprio
 - Feito com um ficheiro MBTiles (`dados/mapa.mbtiles`, cerca de 34 MB) em vez do PMTiles: o servidor lê-o sem programas novos e sem mexer no Caddy.
 - Renova-se sozinho uma vez por mês. Sem o ficheiro, o browser volta a usar o OpenFreeMap.
+
+### 7. Seguir, com repetição
+- Já existe o "Seguir" para uma viagem: botão, faixa no fundo e mapa.
+- Falta poder repetir (por exemplo, a 2 na paragem Marginal, dias úteis, das 8h às 9h), a partir das mesmas regras dos Avisos.
+
+### 8. Rastos de um dia com o deck.gl
+- https://github.com/visgl/deck.gl (licença MIT). Corre no browser; no servidor não se instala nada.
+- Página própria nas Estatísticas: são 1,28 MB comprimidos (o MapLibre tem 0,28 MB), e só os descarrega quem a abrir.
+- A versão 10.0.0 saiu a 25 de dezembro de 2026: começar pela 9.4.3 ou esperar umas semanas.
+- Não usar no mapa principal: cerca de 70 autocarros e 1.900 paragens, o MapLibre chega.

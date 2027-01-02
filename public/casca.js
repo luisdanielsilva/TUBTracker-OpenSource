@@ -157,6 +157,125 @@
       await A.gravar();
     } catch { enviada = 0; }                              // tenta-se outra vez quando a pessoa se mexer
   }
+  /* ---------------------------------------------- seguir um autocarro */
+
+  /* Segue-se uma viagem até uma paragem. Fica só neste telemóvel: {v:viagem, l:linha, num, d:destino, p:paragem, nome, h:hora do horário}
+     e, se já se souber, sai:{p, nome, h}, a paragem de saída. «dentro» diz que a pessoa já entrou. */
+  const escapar = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const HM = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'}), hm = s => HM.format(new Date(s * 1000));
+  const DIA = new Intl.DateTimeFormat(Idioma.local, {weekday:'long', day:'numeric', month:'long', timeZone:'Europe/Lisbon'});
+  const faixa = document.createElement('div');
+  faixa.id = 'app-seguir'; faixa.hidden = true; faixa.setAttribute('role', 'region'); faixa.setAttribute('aria-label', 'Autocarro que estás a seguir');
+  document.body.append(faixa);
+  let pedida = 0, emCurso = null, acerto = 0;
+  const Sg = App.seguir = {dados:ler('seguir', null), viagem:null, perdida:false, seguinte:null, em:0,
+    agora:() => Date.now() / 1000 + acerto,
+    igual:x => !!Sg.dados && Sg.dados.v === x.v && Sg.dados.p === x.p && Math.abs(Sg.dados.h - x.h) < 120,
+    botao(x) { const sim = Sg.igual(x); return `<button type="button" class="b-seguir" data-seguir="${escapar(JSON.stringify(x))}" aria-pressed="${sim}">${sim ? 'A seguir este' : 'Seguir'}</button>`; },
+    comecar(x) { Sg.dados = x; Sg.viagem = Sg.seguinte = null; Sg.perdida = false; Sg.em = 0; gravarSeguido(); Sg.ver(true); },
+    mudar(x) { if (Sg.dados) { Object.assign(Sg.dados, x); gravarSeguido(); } },
+    parar() { Sg.dados = Sg.viagem = Sg.seguinte = null; gravarSeguido(); },
+    /* A paragem que interessa agora: onde se entra ou, já lá dentro, onde se sai. */
+    alvo() { const g = Sg.dados; return g.dentro ? g.sai || null : g; },
+    /* {estado, hora, vivo, faltam, k}: espera (ainda sem GPS), vivo, passou, suprimida, saltada, perdida ou escolher (falta dizer onde sai) */
+    situacao() {
+      const a = Sg.alvo(), t = Sg.agora(), r = Sg.viagem;
+      if (!a) return {estado:'escolher'};
+      if (Sg.perdida) return {estado:'perdida', hora:a.h};
+      if (!r) return {estado:t > a.h + 300 ? 'passou' : 'espera', hora:a.h};
+      let k = -1;
+      r.paragens.forEach((p, i) => { if (p.id === a.p && (k < 0 || Math.abs(p.horario - a.h) < Math.abs(r.paragens[k].horario - a.h))) k = i; });
+      if (k < 0) return {estado:'perdida', hora:a.h};
+      const p = r.paragens[k];
+      if (Math.abs(p.horario - a.h) > 21600) return {estado:t > a.h + 300 ? 'passou' : 'espera', hora:a.h, k};      // a mesma viagem, mas noutro dia
+      if (r.suprimida) return {estado:'suprimida', hora:a.h, k};
+      if (!r.vivo) return {estado:t > a.h + 300 ? 'passou' : 'espera', hora:p.horario, k};
+      if (p.passou || p.hora !== null && p.hora < t - 45) return {estado:'passou', hora:p.hora ?? p.horario, k, certo:true};
+      if (p.saltada) return {estado:'saltada', hora:a.h, k};
+      const prox = r.paragens.findIndex(x => !x.passou && !(x.hora !== null && x.hora < t - 45));
+      return {estado:'vivo', hora:p.hora ?? p.horario, semHora:p.hora === null, atraso:p.hora === null ? null : p.hora - p.horario, faltam:Math.max(0, k - prox), k};
+    },
+    /* [o que acontece, pormenor, tempo] */
+    textos() {
+      const s = Sg.situacao(), g = Sg.dados, a = Sg.alvo(), falta = s.hora - Sg.agora(), onde = a ? `<span translate="no">${escapar(a.nome)}</span>` : '';
+      const dia = s.hora && DIA.format(new Date(s.hora * 1000)) !== DIA.format(new Date(Sg.agora() * 1000)) ? ` · <span>${DIA.format(new Date(s.hora * 1000))}</span>` : '';
+      if (s.estado === 'escolher') return ['Em que paragem sais?', 'Toca para escolher', ''];
+      if (s.estado === 'perdida') return ['Esta viagem já não está no horário', onde, ''];
+      if (s.estado === 'suprimida') return ['Esta viagem não se faz', onde, ''];
+      if (s.estado === 'saltada') return ['Não vai parar nesta paragem', onde, ''];
+      if (s.estado === 'passou') return [g.dentro ? 'Chegaste à tua paragem' : s.certo ? 'Já passou na tua paragem' : 'Já deve ter passado', onde, ''];
+      if (s.estado === 'espera') return [`Previsto às ${hm(s.hora)}`, `<span>ainda sem GPS</span>${dia} · ${onde}`, hm(s.hora)];
+      const min = Math.floor(falta / 60), m = s.atraso === null ? 0 : Math.round(s.atraso / 60);
+      const longe = g.dentro ? s.faltam > 1 ? `Sais daqui a ${s.faltam} paragens` : 'Sais na próxima paragem' : s.faltam > 1 ? `Está a ${s.faltam} paragens da tua` : 'A tua é a próxima paragem';
+      const desvio = Math.abs(m) > 2 ? ` · <span class="${m > 0 ? 'tarde' : 'cedo'}">${Math.abs(m)} min ${m > 0 ? 'atrasado' : 'adiantado'}</span>` : '';
+      return [longe, onde + desvio, s.semHora ? hm(s.hora) : falta < 60 ? g.dentro ? 'Agora' : 'A chegar' : falta < 3600 ? `${min} min` : hm(s.hora)];
+    },
+    /* Vai buscar a viagem ao servidor. Várias chamadas ao mesmo tempo dão um só pedido. */
+    ver(ja) {
+      const g = Sg.dados;
+      if (!g) return Promise.resolve();
+      const t = Date.now(), cada = Math.abs(g.h - Sg.agora()) > 3600 && !Sg.viagem?.vivo ? 120000 : 19000;
+      if (emCurso && emCurso.v === g.v) return emCurso.p;
+      if (!ja && t - pedida < cada) return Promise.resolve();
+      pedida = t;
+      const p = (async () => {
+        try {
+          const r = await fetch('api/viagem/' + encodeURIComponent(g.v));
+          if (Sg.dados !== g) return;
+          if (r.status === 404) Sg.perdida = true;
+          else if (r.ok) { const v = await r.json(); if (Sg.dados !== g) return; Sg.viagem = v; Sg.perdida = false; Sg.em = Date.now(); acerto = v.agora - Date.now() / 1000; }
+          const s = Sg.situacao();
+          if (!g.dentro && /passou|suprimida|saltada|perdida/.test(s.estado)) await procurarSeguinte(g); else Sg.seguinte = null;
+        } catch { /* sem rede: fica o que já se sabia */ } finally { if (emCurso?.p === p) emCurso = null; }
+        if (Sg.dados === g) { arrumar(); pintar(true); }
+      })();
+      emCurso = {v:g.v, p};
+      return p;
+    }};
+  function gravarSeguido() { guardar('seguir', Sg.dados); pintar(true); }
+  async function procurarSeguinte(g) {
+    const r = await fetch('api/paragem/' + encodeURIComponent(g.p));
+    if (!r.ok || Sg.dados !== g) return;
+    const x = (await r.json()).passagens.find(x => x.linha === g.l && x.destino === g.d && x.viagem !== g.v && !x.suprimida && !x.desvio && x.hora > Sg.agora() + 30);
+    Sg.seguinte = x ? {v:x.viagem, l:g.l, num:g.num, d:g.d, p:g.p, nome:g.nome, h:x.horario, hora:x.hora} : null;
+  }
+  /* Deixa de seguir sozinho: 20 minutos depois de passar, ou 5 depois de a pessoa chegar. */
+  function arrumar() {
+    const g = Sg.dados;
+    if (!g) return;
+    const fim = /passou|suprimida|perdida/.test(Sg.situacao().estado), t = Sg.agora();
+    if (fim && !g.fim) Sg.mudar({fim:t}); else if (!fim && g.fim) Sg.mudar({fim:0});
+    if (g.fim && t - g.fim > (g.dentro ? 300 : 1200) || t > g.h + 4 * 3600) Sg.parar();
+  }
+  let pintada = '';
+  function pintar(avisar) {
+    const g = Sg.dados, noMapa = grupo === './' && location.hash === '#seguir', ver = !!g && !noMapa;
+    let h = '';
+    if (g) {
+      const [a, b, c] = Sg.textos(), n = Sg.seguinte, {hora, ...x} = n || {};
+      h = `<a href="./#seguir" aria-label="Ver no mapa o autocarro que estás a seguir"><span class="num" translate="no">${escapar(g.num)}</span><span><b>${a}</b><small>${b}</small></span>${c && !n ? `<strong>${c}</strong>` : ''}</a>${n ? `<button type="button" class="b-seguir" data-seguir="${escapar(JSON.stringify(x))}">Seguir o das ${hm(hora)}</button>` : ''}<button type="button" class="x" data-seguir-parar aria-label="Deixar de seguir">${i('<path d="m6 6 12 12M18 6 6 18"/>')}</button>`;
+    }
+    if (h !== pintada) faixa.innerHTML = pintada = h;
+    faixa.hidden = !ver;
+    document.body.classList.toggle('com-seguir', ver);
+    if (!avisar) return;
+    document.querySelectorAll('.b-seguir[aria-pressed]').forEach(b => { const sim = Sg.igual(JSON.parse(b.dataset.seguir)); if (String(sim) !== b.getAttribute('aria-pressed')) { b.setAttribute('aria-pressed', sim); b.textContent = sim ? 'A seguir este' : 'Seguir'; } });
+    document.dispatchEvent(new Event('seguir'));
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-seguir-parar]')) return Sg.parar();
+    const b = e.target.closest('[data-seguir]');
+    if (!b) return;
+    e.preventDefault();
+    const x = JSON.parse(b.dataset.seguir);
+    if (Sg.igual(x)) Sg.parar(); else Sg.comecar(x);
+  });
+  addEventListener('hashchange', () => pintar());
+  addEventListener('storage', e => { if (e.key === 'seguir') { Sg.dados = ler('seguir', null); Sg.viagem = Sg.seguinte = null; pintar(true); Sg.ver(true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) Sg.ver(true); });
+  setInterval(() => { if (!document.hidden && Sg.dados) { arrumar(); pintar(); Sg.ver(); } }, 5000);
+  arrumar(); pintar(); Sg.ver(true);
+
   App.aoMover(p => { if (p) acompanhar(); });
   setInterval(() => { if (!document.hidden) acompanhar(); }, 60000);
 })();

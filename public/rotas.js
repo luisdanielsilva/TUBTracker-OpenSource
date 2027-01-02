@@ -35,6 +35,8 @@ let d = null, sentido = 0, viagem = 0, sitios = null;
 const S = () => d.sentidos[sentido];
 const minutoAgora = () => { const [h, m] = new Intl.DateTimeFormat('pt-PT', {hour:'2-digit', minute:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'}).format(new Date()).split(':'); return +h * 60 + +m; };
 const ehHoje = () => d.dia === d.hoje;
+/* Os horários contam-se desde o meio-dia menos 12 horas, para baterem certo nos dias em que a hora muda. */
+const inicioDia = dia => { const m = Date.parse(dia + 'T12:00:00Z') / 1000, h = +new Intl.DateTimeFormat('en-GB', {hour:'2-digit', hourCycle:'h23', timeZone:'Europe/Lisbon'}).format(new Date(m * 1000)); return m - (h - 12) * 3600 - 43200; };
 const passouViagem = v => ehHoje() && v[3][v[3].length - 1] < minutoAgora();
 function proximaViagem() { const k = ehHoje() ? S().viagens.findIndex(v => v[3][0] >= minutoAgora()) : 0; return k < 0 ? Math.max(0, S().viagens.length - 1) : k; }
 
@@ -48,8 +50,9 @@ function desenharLinha(mapaTambem) {
   $('#l-tarifa').innerHTML = (n > 1 ? 'Esta viagem passa pelas duas coroas.' : 'Esta viagem fica toda na mesma coroa.') + (p1 && p2 ? ` <span>Bilhete a bordo: ${euros(p1)} numa coroa${n > 1 ? `, ${euros(p2)} se mudares de coroa` : ''}.</span>` : '') + ' <a href="https://tub.pt/tarifario/" target="_blank" rel="noopener">Confirmar preços na TUB</a>';
   $('#l-paragens').innerHTML = ps.map((p, k) => {
     const c = d.coroas[p], antes = k && d.coroas[ps[k - 1]], m = v && v[3][k];
+    const seguir = v && k < ps.length - 1 && !d.desvios?.[p] && (d.dia > d.hoje || ehHoje() && m >= minutoAgora()) ? App.seguir.botao({v:v[0], l:qual, num:d.linha[1], d:v[2], p, nome:nomeParagem(p), h:inicioDia(d.dia) + m * 60}) : '';
     return (k && c !== antes ? `<li class="muda c${esc(c)}">Muda para a coroa ${esc(c)}</li>` : '') +
-      `<li class="c${esc(c)}${v && ehHoje() && m < minutoAgora() ? ' passou' : ''}"><a class="item" href="./#paragem/${esc(encodeURIComponent(p))}"><span class="ponto"></span><span><span translate="no">${k + 1}. ${esc(nomeParagem(p))}</span>${d.desvios?.[p] ? '<small class="desviada">Desvio: não tem passado aqui</small>' : ''}</span>${selo(c)}<time>${v ? hm(m) : '–'}</time></a></li>`;
+      `<li class="c${esc(c)}${v && ehHoje() && m < minutoAgora() ? ' passou' : ''}${seguir ? ' com-botao' : ''}"><a class="item" href="./#paragem/${esc(encodeURIComponent(p))}"><span class="ponto"></span><span><span translate="no">${k + 1}. ${esc(nomeParagem(p))}</span>${d.desvios?.[p] ? '<small class="desviada">Desvio: não tem passado aqui</small>' : ''}</span>${selo(c)}<time>${v ? hm(m) : '–'}</time></a>${seguir}</li>`;
   }).join('');
   $('#l-horario').innerHTML = d.sentidos.map((x, i) => {
     const horas = new Map();

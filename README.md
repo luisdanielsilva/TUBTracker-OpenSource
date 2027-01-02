@@ -30,6 +30,7 @@ The app shell (`public/casca.js`) puts the bar, the menu, the position and the n
 
 - **Journeys** (`/caminho`): `caminhos.py` finds the earliest arrival with up to 2 changes (RAPTOR), using the timetable, live predictions and known detours. The phone sends only nearby stop numbers, never a position. Streets and places are searched on the phone in `public/lugares.json` (© OpenStreetMap contributors, ODbL).
 - **Next bus** (`/proximo`): the nearest stop, or any other.
+- **Follow a bus:** one trip up to one stop, kept only on the phone (`App.seguir` in `public/casca.js`), with a bar on every page and a view on the map (`/#seguir`).
 - **Languages:** the pages are written in Portuguese. `public/idioma.js` swaps the texts for the English ones in `public/en.js`. New text needs an entry there.
 - **Notifications:** `comunicar.py` uses Web Push without a payload; the phone fetches the text. It needs the `openssl` command. The signing key is created in `dados/vapid.pem`: losing it means everyone has to turn notifications on again. The server never receives a position, only the nearest stop's number.
 - **Detours:** `Desvios` in `servidor.py` compares the last 5 days of GPS with the planned streets. Stops that buses stopped serving are marked on the pages, send no notifications, and their false passing times stay out of the averages. A stop clears itself once buses are seen there again.
